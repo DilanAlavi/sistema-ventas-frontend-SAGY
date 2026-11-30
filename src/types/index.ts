@@ -171,7 +171,13 @@ export interface ImportReport {
 
 export type StockUnit = 'PIEZA' | 'PAQUETE' | 'CAJA';
 export type StockStatus = 'OUT' | 'LOW' | 'OK' | 'NO_MIN';
-export type MovementType = 'INITIAL' | 'ENTRY' | 'ADJUSTMENT';
+export type MovementType =
+  | 'INITIAL'
+  | 'ENTRY'
+  | 'ADJUSTMENT'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN'
+  | 'TRANSFER_RETURN';
 
 export type InventoryProduct = Pick<
   Product,
@@ -257,4 +263,52 @@ export interface StockAlerts {
   count: number;
   outCount: number;
   items: LowStockRow[];
+  incomingTransfers: number;
 }
+
+// ─────────────────────────────── Envíos ───────────────────────────────
+
+export type TransferStatus = 'IN_TRANSIT' | 'RECEIVED' | 'REJECTED' | 'CANCELLED';
+
+export type PickerProduct = Pick<
+  Product,
+  'id' | 'code' | 'name' | 'barcode' | 'baseUnit' | 'unitsPerPackage' | 'packagesPerBox' | 'unitsPerBox'
+> & { brand: { name: string }; available: number };
+
+export interface TransferItem {
+  id: string;
+  productId: string;
+  quantity: number;
+  unitQty: number;
+  unit: StockUnit;
+  receivedQuantity: number | null;
+  product: Pick<
+    Product,
+    'id' | 'code' | 'name' | 'barcode' | 'baseUnit' | 'unitsPerPackage' | 'packagesPerBox' | 'unitsPerBox'
+  >;
+}
+
+export interface Transfer {
+  id: string;
+  number: number;
+  originId: string;
+  destinationId: string;
+  status: TransferStatus;
+  note: string | null;
+  hasDifferences: boolean;
+  createdAt: string;
+  closedAt: string | null;
+  closeNote: string | null;
+  origin: LocationSummary;
+  destination: LocationSummary;
+  createdBy: UserSummary;
+  closedBy: UserSummary | null;
+  canReceive: boolean;
+  canCancel: boolean;
+}
+
+export type TransferListItem = Transfer & {
+  items: { quantity: number; receivedQuantity: number | null; product: { code: string; name: string } }[];
+};
+
+export type TransferDetail = Transfer & { items: TransferItem[] };

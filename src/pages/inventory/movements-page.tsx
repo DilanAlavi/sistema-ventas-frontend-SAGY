@@ -37,6 +37,9 @@ const TYPE_TONE: Record<string, string> = {
   INITIAL: 'border-slate-200 bg-slate-50 text-slate-700',
   ENTRY: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   ADJUSTMENT: 'border-violet-200 bg-violet-50 text-violet-700',
+  TRANSFER_OUT: 'border-orange-200 bg-orange-50 text-orange-700',
+  TRANSFER_IN: 'border-sky-200 bg-sky-50 text-sky-700',
+  TRANSFER_RETURN: 'border-slate-200 bg-slate-100 text-slate-700',
 };
 
 /** Kardex: historial de todos los movimientos de stock */

@@ -7,7 +7,9 @@ import { CompanyPage } from '@/pages/company-page';
 import { DashboardPage } from '@/pages/dashboard-page';
 import { LocationsPage } from '@/pages/locations/locations-page';
 import { LoginPage } from '@/pages/login-page';
+import { AddStockPage } from '@/pages/inventory/add-stock-page';
 import { LowStockPage } from '@/pages/inventory/low-stock-page';
+import { TransfersPage } from '@/pages/inventory/transfers-page';
 import { MovementsPage } from '@/pages/inventory/movements-page';
 import { StockPage } from '@/pages/inventory/stock-page';
 import { CatalogsPage } from '@/pages/products/catalogs-page';
@@ -57,6 +59,10 @@ export function AppRoutes() {
           </Route>
 
           <Route path="inventario" element={<StockPage />} />
+          <Route path="inventario/envios" element={<TransfersPage />} />
+          <Route element={<RequireRole roles={['ADMIN', 'BRANCH_ADMIN']} />}>
+            <Route path="inventario/anadir-stock" element={<AddStockPage />} />
+          </Route>
           <Route path="inventario/bajo-stock" element={<LowStockPage />} />
           <Route path="inventario/movimientos" element={<MovementsPage />} />
 

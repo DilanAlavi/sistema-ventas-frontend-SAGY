@@ -2,6 +2,8 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ClipboardList,
+  PackagePlus,
+  Truck,
   Warehouse,
   Boxes,
   Package,
@@ -67,6 +69,8 @@ export const NAV: NavEntry[] = [
     icon: Warehouse,
     children: [
       { label: 'Existencias', to: '/inventario', icon: ClipboardList },
+      { label: 'Añadir stock', to: '/inventario/anadir-stock', icon: PackagePlus, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+      { label: 'Envíos', to: '/inventario/envios', icon: Truck },
       { label: 'Bajo stock', to: '/inventario/bajo-stock', icon: AlertTriangle },
       { label: 'Movimientos', to: '/inventario/movimientos', icon: ArrowLeftRight },
     ],

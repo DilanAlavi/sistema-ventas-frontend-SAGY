@@ -71,7 +71,30 @@ export const MOVEMENT_LABELS: Record<string, string> = {
   INITIAL: 'Carga inicial',
   ENTRY: 'Ingreso',
   ADJUSTMENT: 'Ajuste',
+  TRANSFER_OUT: 'Envío (salida)',
+  TRANSFER_IN: 'Envío (entrada)',
+  TRANSFER_RETURN: 'Devolución de envío',
 };
+
+export const transferNumber = (n: number) => `ENV-${String(n).padStart(6, '0')}`;
+
+export const TRANSFER_STATUS_META: Record<string, { label: string; className: string }> = {
+  IN_TRANSIT: { label: 'En camino', className: 'border-sky-200 bg-sky-50 text-sky-700' },
+  RECEIVED: { label: 'Recibido', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  REJECTED: { label: 'Rechazado', className: 'border-red-200 bg-red-50 text-red-700' },
+  CANCELLED: { label: 'Cancelado', className: 'border-slate-200 bg-slate-100 text-slate-600' },
+};
+
+/** Convierte la cantidad escrita en la unidad elegida a piezas/unidades */
+export function toBase(
+  qty: number,
+  unit: StockUnit,
+  p: Pick<Product, 'unitsPerPackage' | 'unitsPerBox'>,
+) {
+  if (unit === 'PAQUETE') return qty * (p.unitsPerPackage ?? 0);
+  if (unit === 'CAJA') return qty * (p.unitsPerBox ?? 0);
+  return qty;
+}
 
 /** Admin carga en cualquier sede; Admin Sucursal solo en la suya (no almacenes) */
 export function canManageStock(user: User, location: Pick<LocationSummary, 'id' | 'type'>) {
