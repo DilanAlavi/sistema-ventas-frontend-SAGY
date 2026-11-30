@@ -80,6 +80,16 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   STOCK_ADJUSTMENT: 'Ajustó stock',
   STOCK_MINIMUM_UPDATED: 'Cambió un stock mínimo',
   INVENTORY_EXPORTED: 'Exportó inventario (Excel)',
+  TRANSFER_SENT: 'Envió mercadería',
+  TRANSFER_RECEIVED: 'Recibió un envío',
+  TRANSFER_REJECTED: 'Rechazó un envío',
+  TRANSFER_CANCELLED: 'Canceló un envío',
+  PRICES_UPDATED: 'Cambió precios',
+  PRICES_IMPORTED: 'Importó precios (Excel)',
+  PRICE_LIST_CREATED: 'Creó un tipo de cliente',
+  PRICE_LIST_UPDATED: 'Editó un tipo de cliente',
+  PRICE_ZONE_CREATED: 'Creó una zona de precios',
+  PRICE_ZONE_UPDATED: 'Editó una zona de precios',
 };
 
 export const AUDIT_ACTION_TONE: Record<string, string> = {

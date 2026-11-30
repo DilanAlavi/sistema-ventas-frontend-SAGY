@@ -1,4 +1,7 @@
 import {
+  BadgeDollarSign,
+  Receipt,
+  Settings2,
   AlertTriangle,
   ArrowLeftRight,
   ClipboardList,
@@ -73,6 +76,14 @@ export const NAV: NavEntry[] = [
       { label: 'Envíos', to: '/inventario/envios', icon: Truck },
       { label: 'Bajo stock', to: '/inventario/bajo-stock', icon: AlertTriangle },
       { label: 'Movimientos', to: '/inventario/movimientos', icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: 'Precios',
+    icon: BadgeDollarSign,
+    children: [
+      { label: 'Lista de precios', to: '/precios', icon: Receipt },
+      { label: 'Configuración', to: '/precios/configuracion', icon: Settings2, roles: ['ADMIN'] },
     ],
   },
 ];

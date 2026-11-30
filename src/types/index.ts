@@ -312,3 +312,126 @@ export type TransferListItem = Transfer & {
 };
 
 export type TransferDetail = Transfer & { items: TransferItem[] };
+
+// ─────────────────────────────── Precios ───────────────────────────────
+
+export type PresentationKind =
+  | 'PIEZA'
+  | 'PAR'
+  | 'JUEGO'
+  | 'DOCENA'
+  | 'MEDIA_DOCENA'
+  | 'PAQUETE'
+  | 'CAJA'
+  | 'OTRO';
+export type PriceMode = 'FIXED' | 'DERIVED';
+
+export interface PriceList {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isWholesale: boolean;
+  fallbackListId: string | null;
+  isActive: boolean;
+  fallback?: { id: string; name: string } | null;
+}
+
+export interface PriceZone {
+  id: string;
+  name: string;
+  isActive: boolean;
+  locations?: (LocationSummary & { isActive: boolean })[];
+}
+
+export interface PriceConfig {
+  zones: PriceZone[];
+  lists: PriceList[];
+  sellingLocations: (LocationSummary & { priceZoneId: string | null })[];
+}
+
+export interface EffectiveCell {
+  amount: string;
+  perUnit: string | null;
+  mode: PriceMode;
+  inherited: string | null;
+  derivedFrom: string | null;
+  belowCost: boolean;
+}
+
+export interface EffectivePresentation {
+  id: string;
+  kind: PresentationKind;
+  name: string;
+  units: number | null;
+  costPrice?: string | null;
+  prices: Record<string, EffectiveCell | null>;
+}
+
+export interface PricedProduct {
+  id: string;
+  code: string;
+  name: string;
+  baseUnit: BaseUnit;
+  unitsPerPackage: number | null;
+  packagesPerBox: number | null;
+  unitsPerBox: number | null;
+  saleMultiple: number;
+  wholesaleClosedOnly: boolean;
+  brand: { id: string; name: string };
+  category: { id: string; name: string };
+}
+
+export type PriceListResponse = Paginated<PricedProduct & { presentations: EffectivePresentation[] }> & {
+  zoneId: string | null;
+  lists: PriceList[];
+};
+
+export interface PresentationRaw {
+  id: string;
+  kind: PresentationKind;
+  name: string;
+  units: number | null;
+  effectiveUnits: number | null;
+  costPrice?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface PriceCellRaw {
+  presentationId: string;
+  zoneId: string;
+  priceListId: string;
+  mode: PriceMode;
+  amount: string | null;
+  sourcePresentationId: string | null;
+}
+
+export interface PriceHistoryEntry {
+  id: string;
+  presentation: string;
+  zone: string | null;
+  priceList: string | null;
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+  createdAt: string;
+  user: UserSummary;
+}
+
+export interface ProductPriceDetail {
+  product: PricedProduct;
+  presentations: PresentationRaw[];
+  prices: PriceCellRaw[];
+  effective: Record<string, EffectivePresentation[]>;
+  lists: PriceList[];
+  zones: PriceZone[];
+  history: PriceHistoryEntry[];
+}
+
+export interface PriceImportReport {
+  fileName: string;
+  totalRows: number;
+  productsUpdated: number;
+  changes: number;
+  errors: { row: number; code: string | null; errors: string[] }[];
+}
