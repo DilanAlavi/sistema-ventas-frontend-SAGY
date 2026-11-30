@@ -1,4 +1,5 @@
 import {
+  Barcode,
   BadgeDollarSign,
   Receipt,
   Settings2,
@@ -65,6 +66,7 @@ export const NAV: NavEntry[] = [
       { label: 'Productos', to: '/productos', icon: PackageSearch },
       { label: 'Empaques', to: '/productos/empaques', icon: Package },
       { label: 'Categorías y marcas', to: '/productos/catalogos', icon: Tags, roles: ['ADMIN', 'INVENTORY'] },
+      { label: 'Etiquetas', to: '/productos/etiquetas', icon: Barcode, roles: ['ADMIN', 'BRANCH_ADMIN', 'INVENTORY'] },
     ],
   },
   {

@@ -15,6 +15,7 @@ import { StockPage } from '@/pages/inventory/stock-page';
 import { PriceConfigPage } from '@/pages/prices/price-config-page';
 import { PricesPage } from '@/pages/prices/prices-page';
 import { CatalogsPage } from '@/pages/products/catalogs-page';
+import { LabelsPage } from '@/pages/products/labels-page';
 import { PackagingPage } from '@/pages/products/packaging-page';
 import { ProductsPage } from '@/pages/products/products-page';
 import { ProfilePage } from '@/pages/profile-page';
@@ -58,6 +59,9 @@ export function AppRoutes() {
           <Route path="productos/empaques" element={<PackagingPage />} />
           <Route element={<RequireRole roles={['ADMIN', 'INVENTORY']} />}>
             <Route path="productos/catalogos" element={<CatalogsPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['ADMIN', 'BRANCH_ADMIN', 'INVENTORY']} />}>
+            <Route path="productos/etiquetas" element={<LabelsPage />} />
           </Route>
 
           <Route path="inventario" element={<StockPage />} />

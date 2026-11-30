@@ -3,6 +3,7 @@ import { ChevronRight, FileDown, Loader2, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, PageHeader, Pagination } from '@/components/common';
+import { CameraScanButton } from '@/components/barcode/camera-scanner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -118,14 +119,17 @@ export function StockPage() {
 
       <Card className="gap-0 overflow-hidden py-0">
         <div className="flex flex-col gap-3 border-b p-4 xl:flex-row xl:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => withReset(setSearch)(e.target.value)}
-              placeholder="Buscar por código, nombre, nombre alternativo, marca o código de barras…"
-              className="pl-9"
-            />
+          <div className="flex flex-1 gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => withReset(setSearch)(e.target.value)}
+                placeholder="Buscar por código, nombre, nombre alternativo, marca o código de barras…"
+                className="pl-9"
+              />
+            </div>
+            <CameraScanButton onDetected={withReset(setSearch)} />
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {isAdmin && (

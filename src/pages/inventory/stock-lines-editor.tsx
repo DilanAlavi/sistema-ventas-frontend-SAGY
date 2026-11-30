@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, ScanBarcode, Search, Trash2 } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { CameraScanButton } from '@/components/barcode/camera-scanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -109,6 +110,8 @@ function ProductSearch({
     inputRef.current?.focus();
   };
 
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -120,8 +123,30 @@ function ProductSearch({
     if (e.key === 'Escape') setOpen(false);
   };
 
+  /** Cámara del celular: busca el código leído y agrega el producto */
+  const onScan = async (code: string) => {
+    setScanMsg(null);
+    try {
+      const { data: found } = await api.get<PickerProduct[]>('/inventory/picker', {
+        params: { locationId, search: code },
+      });
+      const exact = found.find((p) => p.barcode === code || p.code === code.toUpperCase());
+      if (exact) pick(exact);
+      else if (found.length === 1) pick(found[0]);
+      else {
+        setTerm(code);
+        setOpen(true);
+        if (found.length === 0) setScanMsg(`No hay ningún producto con el código ${code}`);
+      }
+    } catch {
+      setScanMsg('No se pudo buscar el código escaneado');
+    }
+  };
+
   return (
-    <div className="relative">
+    <div className="space-y-1">
+    <div className="flex gap-2">
+    <div className="relative flex-1">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}
@@ -173,6 +198,10 @@ function ProductSearch({
           )}
         </div>
       )}
+    </div>
+    {locationId && <CameraScanButton onDetected={(c) => void onScan(c)} className="h-11 w-11" />}
+    </div>
+    {scanMsg && <p className="text-sm text-red-600">{scanMsg}</p>}
     </div>
   );
 }
