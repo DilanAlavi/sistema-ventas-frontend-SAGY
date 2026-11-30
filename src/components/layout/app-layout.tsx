@@ -35,7 +35,10 @@ export function AppLayout() {
         <SheetContent side="left" className="w-72 border-none p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Menú</SheetTitle>
           <SheetDescription className="sr-only">Navegación principal</SheetDescription>
-          <SidebarContent onNavigate={() => setMobileOpen(false)} />
+          <SidebarContent
+            onNavigate={() => setMobileOpen(false)}
+            onClose={() => setMobileOpen(false)}
+          />
         </SheetContent>
       </Sheet>
 

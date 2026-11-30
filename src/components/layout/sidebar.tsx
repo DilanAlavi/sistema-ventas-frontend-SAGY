@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ChevronDown, LogOut, Menu } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
@@ -73,7 +73,14 @@ function SidebarGroup({ group, onNavigate }: { group: NavGroupItem; onNavigate?:
 }
 
 /** Contenido del menú: se usa fijo en escritorio y dentro de un panel en celular */
-export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarContent({
+  onNavigate,
+  onClose,
+}: {
+  onNavigate?: () => void;
+  /** Solo en celular: muestra el botón ☰ para ocultar el menú */
+  onClose?: () => void;
+}) {
   const { user, logout } = useAuth();
   const { data: company } = useCompany();
   if (!user) return null;
@@ -97,6 +104,16 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <p className="truncate font-semibold text-white">{company?.name ?? 'SAGY'}</p>
           <p className="truncate text-xs text-sidebar-muted">Ventas e Inventarios</p>
         </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Ocultar menú"
+            className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-lg text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-white"
+          >
+            <Menu className="size-5" />
+          </button>
+        )}
       </div>
 
       {/* Navegación */}
