@@ -24,6 +24,11 @@ export function canEditUser(actor: User, target: User) {
   );
 }
 
+/** Crear, editar e importar productos, categorías y marcas */
+export function canManageProducts(role?: Role) {
+  return role === 'ADMIN' || role === 'INVENTORY';
+}
+
 export function canToggleUser(actor: User, target: User) {
   return actor.id !== target.id && canEditUser(actor, target);
 }

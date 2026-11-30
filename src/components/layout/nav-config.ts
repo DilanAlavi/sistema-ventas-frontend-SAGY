@@ -1,4 +1,8 @@
 import {
+  Boxes,
+  Package,
+  PackageSearch,
+  Tags,
   Building2,
   Info,
   LayoutDashboard,
@@ -43,6 +47,15 @@ export const NAV: NavEntry[] = [
       { label: 'Auditoría', to: '/empresa/auditoria', icon: ShieldCheck, roles: ['ADMIN', 'BRANCH_ADMIN'] },
       { label: 'Información', to: '/empresa/informacion', icon: Info, roles: ['ADMIN'] },
       { label: 'Mi perfil', to: '/empresa/mi-perfil', icon: UserCircle },
+    ],
+  },
+  {
+    label: 'Productos',
+    icon: Boxes,
+    children: [
+      { label: 'Productos', to: '/productos', icon: PackageSearch },
+      { label: 'Empaques', to: '/productos/empaques', icon: Package },
+      { label: 'Categorías y marcas', to: '/productos/catalogos', icon: Tags, roles: ['ADMIN', 'INVENTORY'] },
     ],
   },
 ];

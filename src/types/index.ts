@@ -114,3 +114,55 @@ export type DashboardSummary =
       failedLoginsToday: number;
       openSessions: number;
     };
+
+// ─────────────────────────────── Productos ───────────────────────────────
+
+export type BaseUnit = 'PIEZA' | 'UNIDAD';
+export type PackagingType = 'BOX_PACKAGE' | 'BOX' | 'PACKAGE' | 'NONE';
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { products: number };
+}
+
+export interface Product {
+  id: string;
+  code: string;
+  name: string;
+  alternativeNames: string[];
+  barcode: string;
+  baseUnit: BaseUnit;
+  unitsPerPackage: number | null;
+  packagesPerBox: number | null;
+  unitsPerBox: number | null;
+  isActive: boolean;
+  brandId: string;
+  categoryId: string;
+  createdAt: string;
+  updatedAt: string;
+  brand: { id: string; name: string };
+  category: { id: string; name: string };
+  createdBy: UserSummary | null;
+}
+
+export interface PackagingSummary {
+  total: number;
+  BOX_PACKAGE: number;
+  BOX: number;
+  PACKAGE: number;
+  NONE: number;
+}
+
+export interface ImportReport {
+  fileName: string;
+  totalRows: number;
+  created: number;
+  failed: number;
+  createdItems: { row: number; code: string; name: string; barcode: string }[];
+  errors: { row: number; code: string | null; name: string | null; errors: string[] }[];
+  newBrands: string[];
+}

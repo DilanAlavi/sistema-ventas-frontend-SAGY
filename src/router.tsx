@@ -7,6 +7,9 @@ import { CompanyPage } from '@/pages/company-page';
 import { DashboardPage } from '@/pages/dashboard-page';
 import { LocationsPage } from '@/pages/locations/locations-page';
 import { LoginPage } from '@/pages/login-page';
+import { CatalogsPage } from '@/pages/products/catalogs-page';
+import { PackagingPage } from '@/pages/products/packaging-page';
+import { ProductsPage } from '@/pages/products/products-page';
 import { ProfilePage } from '@/pages/profile-page';
 import { UsersPage } from '@/pages/users/users-page';
 
@@ -42,6 +45,12 @@ export function AppRoutes() {
 
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="empresa/informacion" element={<CompanyPage />} />
+          </Route>
+
+          <Route path="productos" element={<ProductsPage />} />
+          <Route path="productos/empaques" element={<PackagingPage />} />
+          <Route element={<RequireRole roles={['ADMIN', 'INVENTORY']} />}>
+            <Route path="productos/catalogos" element={<CatalogsPage />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

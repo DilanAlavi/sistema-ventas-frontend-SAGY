@@ -66,6 +66,16 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   LOCATION_CREATED: 'Creó una sede',
   LOCATION_UPDATED: 'Editó una sede',
   COMPANY_UPDATED: 'Editó la información de la empresa',
+  PRODUCT_CREATED: 'Creó un producto',
+  PRODUCT_UPDATED: 'Editó un producto',
+  PRODUCT_ACTIVATED: 'Activó un producto',
+  PRODUCT_DEACTIVATED: 'Desactivó un producto',
+  PRODUCTS_IMPORTED: 'Importó productos (Excel)',
+  PRODUCTS_EXPORTED: 'Exportó productos (Excel)',
+  CATEGORY_CREATED: 'Creó una categoría',
+  CATEGORY_UPDATED: 'Editó una categoría',
+  BRAND_CREATED: 'Creó una marca',
+  BRAND_UPDATED: 'Editó una marca',
 };
 
 export const AUDIT_ACTION_TONE: Record<string, string> = {
@@ -93,6 +103,13 @@ export const FIELD_LABELS: Record<string, string> = {
   name: 'Nombre',
   type: 'Tipo',
   isActive: 'Estado',
+  alternativeNames: 'Nombres alternativos',
+  brand: 'Marca',
+  category: 'Categoría',
+  baseUnit: 'Unidad base',
+  unitsPerPackage: 'Unid. por paquete',
+  packagesPerBox: 'Paquetes por caja',
+  unitsPerBox: 'Unid. por caja',
 };
 
 export const LOGIN_FAILED_REASONS: Record<string, string> = {

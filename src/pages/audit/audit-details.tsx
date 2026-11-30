@@ -13,6 +13,7 @@ type Values = Record<string, unknown>;
 
 function displayValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'vacío';
+  if (Array.isArray(value)) return value.length ? value.join(', ') : 'vacío';
   if (field === 'role') return ROLE_LABELS[value as Role] ?? String(value);
   if (field === 'type') return LOCATION_TYPE_LABELS[value as LocationType] ?? String(value);
   if (field === 'isActive') return value ? 'Activo' : 'Inactivo';
@@ -53,6 +54,23 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
           </>
         )}
         {typeof d.attempt === 'number' && <> · intento {d.attempt}</>}
+      </p>,
+    );
+  }
+
+  if (log.action === 'PRODUCTS_IMPORTED' && typeof d.created === 'number') {
+    lines.push(
+      <p key="import" className="text-muted-foreground">
+        {d.totalRows as number} filas · <span className="text-emerald-700">{d.created} subidos</span> ·{' '}
+        <span className="text-red-700">{d.failed as number} con errores</span>
+      </p>,
+    );
+  }
+
+  if (log.action === 'PRODUCTS_EXPORTED' && typeof d.count === 'number') {
+    lines.push(
+      <p key="export" className="text-muted-foreground">
+        {d.count} productos exportados
       </p>,
     );
   }
