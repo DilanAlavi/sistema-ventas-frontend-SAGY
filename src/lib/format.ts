@@ -76,6 +76,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CATEGORY_UPDATED: 'Editó una categoría',
   BRAND_CREATED: 'Creó una marca',
   BRAND_UPDATED: 'Editó una marca',
+  STOCK_ENTRY: 'Ingresó stock',
+  STOCK_ADJUSTMENT: 'Ajustó stock',
+  STOCK_MINIMUM_UPDATED: 'Cambió un stock mínimo',
+  INVENTORY_EXPORTED: 'Exportó inventario (Excel)',
 };
 
 export const AUDIT_ACTION_TONE: Record<string, string> = {
@@ -110,6 +114,7 @@ export const FIELD_LABELS: Record<string, string> = {
   unitsPerPackage: 'Unid. por paquete',
   packagesPerBox: 'Paquetes por caja',
   unitsPerBox: 'Unid. por caja',
+  minimum: 'Mínimo',
 };
 
 export const LOGIN_FAILED_REASONS: Record<string, string> = {

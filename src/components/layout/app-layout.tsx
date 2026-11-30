@@ -15,6 +15,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { ROLE_BADGE_CLASS, ROLE_LABELS, initials } from '@/lib/format';
 import { titleForPath } from './nav-config';
+import { NotificationBell } from './notification-bell';
 import { SidebarContent } from './sidebar';
 
 export function AppLayout() {
@@ -59,6 +60,7 @@ export function AppLayout() {
           </p>
 
           <div className="ml-auto flex items-center gap-3">
+            <NotificationBell />
             <div className="hidden text-right text-sm leading-tight sm:block">
               <p className="font-medium">
                 {user.firstName} {user.lastName}

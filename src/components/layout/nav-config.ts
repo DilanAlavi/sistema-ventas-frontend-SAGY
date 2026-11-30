@@ -1,4 +1,8 @@
 import {
+  AlertTriangle,
+  ArrowLeftRight,
+  ClipboardList,
+  Warehouse,
   Boxes,
   Package,
   PackageSearch,
@@ -56,6 +60,15 @@ export const NAV: NavEntry[] = [
       { label: 'Productos', to: '/productos', icon: PackageSearch },
       { label: 'Empaques', to: '/productos/empaques', icon: Package },
       { label: 'Categorías y marcas', to: '/productos/catalogos', icon: Tags, roles: ['ADMIN', 'INVENTORY'] },
+    ],
+  },
+  {
+    label: 'Inventario',
+    icon: Warehouse,
+    children: [
+      { label: 'Existencias', to: '/inventario', icon: ClipboardList },
+      { label: 'Bajo stock', to: '/inventario/bajo-stock', icon: AlertTriangle },
+      { label: 'Movimientos', to: '/inventario/movimientos', icon: ArrowLeftRight },
     ],
   },
 ];

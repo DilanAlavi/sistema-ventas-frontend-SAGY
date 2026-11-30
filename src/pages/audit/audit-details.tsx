@@ -58,6 +58,27 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
     );
   }
 
+  if ((log.action === 'STOCK_ENTRY' || log.action === 'STOCK_ADJUSTMENT') && typeof d.quantity === 'number') {
+    lines.push(
+      <p key="stock" className="text-muted-foreground">
+        {String(d.location)} ·{' '}
+        <span className={d.quantity > 0 ? 'text-emerald-700' : 'text-red-700'}>
+          {d.quantity > 0 ? '+' : ''}
+          {d.quantity}
+        </span>{' '}
+        ({String(d.before)} → {String(d.after)}){d.reason ? ` · ${String(d.reason)}` : ''}
+      </p>,
+    );
+  }
+
+  if (log.action === 'STOCK_MINIMUM_UPDATED' && d.location) {
+    lines.push(
+      <p key="minloc" className="text-muted-foreground">
+        Sede: {String(d.location)}
+      </p>,
+    );
+  }
+
   if (log.action === 'PRODUCTS_IMPORTED' && typeof d.created === 'number') {
     lines.push(
       <p key="import" className="text-muted-foreground">

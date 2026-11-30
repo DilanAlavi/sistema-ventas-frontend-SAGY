@@ -166,3 +166,95 @@ export interface ImportReport {
   errors: { row: number; code: string | null; name: string | null; errors: string[] }[];
   newBrands: string[];
 }
+
+// ─────────────────────────────── Inventario ───────────────────────────────
+
+export type StockUnit = 'PIEZA' | 'PAQUETE' | 'CAJA';
+export type StockStatus = 'OUT' | 'LOW' | 'OK' | 'NO_MIN';
+export type MovementType = 'INITIAL' | 'ENTRY' | 'ADJUSTMENT';
+
+export type InventoryProduct = Pick<
+  Product,
+  | 'id'
+  | 'code'
+  | 'name'
+  | 'alternativeNames'
+  | 'barcode'
+  | 'baseUnit'
+  | 'unitsPerPackage'
+  | 'packagesPerBox'
+  | 'unitsPerBox'
+  | 'isActive'
+  | 'brand'
+  | 'category'
+>;
+
+export interface StockLevelLite {
+  locationId: string;
+  quantity: number;
+  minQty: number | null;
+  minUnit: StockUnit | null;
+  minBase: number | null;
+}
+
+export type StockListResponse = Paginated<InventoryProduct & { stockLevels: StockLevelLite[] }> & {
+  locations: LocationSummary[];
+};
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  locationId: string;
+  type: MovementType;
+  quantity: number;
+  balanceAfter: number;
+  boxes: number;
+  packages: number;
+  pieces: number;
+  reason: string | null;
+  note: string | null;
+  createdAt: string;
+  location: LocationSummary;
+  user: UserSummary | null;
+  product?: Pick<
+    Product,
+    'id' | 'code' | 'name' | 'baseUnit' | 'unitsPerPackage' | 'packagesPerBox' | 'unitsPerBox'
+  >;
+}
+
+export interface ProductStockDetail {
+  product: InventoryProduct;
+  total: number;
+  stocks: {
+    location: LocationSummary;
+    quantity: number;
+    minQty: number | null;
+    minUnit: StockUnit | null;
+    minBase: number | null;
+    status: StockStatus;
+    canManage: boolean;
+  }[];
+  movements: StockMovement[];
+}
+
+export interface LowStockRow {
+  id: string;
+  productId: string;
+  locationId: string;
+  quantity: number;
+  minQty: number | null;
+  minUnit: StockUnit | null;
+  minBase: number | null;
+  status: StockStatus;
+  missing: number;
+  product: InventoryProduct;
+  location: LocationSummary;
+}
+
+export type LowStockResponse = Paginated<LowStockRow> & { outCount: number; lowCount: number };
+
+export interface StockAlerts {
+  count: number;
+  outCount: number;
+  items: LowStockRow[];
+}
