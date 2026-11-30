@@ -1,5 +1,5 @@
 import { ChevronDown, LogOut, Menu } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
 import {
@@ -10,7 +10,7 @@ import {
 import { useCompany } from '@/hooks/use-company';
 import { ROLE_LABELS, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { isGroup, visibleNav, type NavGroupItem, type NavLinkItem } from './nav-config';
+import { NAV, isGroup, visibleNav, type NavGroupItem, type NavLinkItem } from './nav-config';
 
 const linkBase =
   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors';
@@ -40,14 +40,23 @@ function SidebarLink({
   );
 }
 
-function SidebarGroup({ group, onNavigate }: { group: NavGroupItem; onNavigate?: () => void }) {
+function SidebarGroup({
+  group,
+  open,
+  onToggle,
+  onNavigate,
+}: {
+  group: NavGroupItem;
+  open: boolean;
+  onToggle: () => void;
+  onNavigate?: () => void;
+}) {
   const { pathname } = useLocation();
   const containsActive = group.children.some((c) => c.to === pathname);
-  const [open, setOpen] = useState(true);
   const Icon = group.icon;
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
+    <Collapsible open={open} onOpenChange={onToggle}>
       <CollapsibleTrigger
         className={cn(
           linkBase,
@@ -83,6 +92,20 @@ export function SidebarContent({
 }) {
   const { user, logout } = useAuth();
   const { data: company } = useCompany();
+  const { pathname } = useLocation();
+
+  // Grupo que contiene la página actual (en Inicio no hay ninguno → todo cerrado)
+  const activeGroup =
+    NAV.find((e) => isGroup(e) && e.children.some((c) => c.to === pathname))?.label ?? null;
+
+  // Acordeón: solo un grupo abierto a la vez
+  const [openGroup, setOpenGroup] = useState<string | null>(activeGroup);
+
+  // Si se llega a una página por otro camino (ej. accesos rápidos), abre su grupo
+  useEffect(() => {
+    if (activeGroup) setOpenGroup(activeGroup);
+  }, [activeGroup]);
+
   if (!user) return null;
 
   return (
@@ -120,7 +143,15 @@ export function SidebarContent({
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {visibleNav(user.role).map((entry) =>
           isGroup(entry) ? (
-            <SidebarGroup key={entry.label} group={entry} onNavigate={onNavigate} />
+            <SidebarGroup
+              key={entry.label}
+              group={entry}
+              open={openGroup === entry.label}
+              onToggle={() =>
+                setOpenGroup((current) => (current === entry.label ? null : entry.label))
+              }
+              onNavigate={onNavigate}
+            />
           ) : (
             <SidebarLink key={entry.to} item={entry} onNavigate={onNavigate} />
           ),
