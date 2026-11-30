@@ -3,13 +3,6 @@ import { Loader2, ScanBarcode, Search, Trash2 } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api } from '@/lib/api';
 import { fmt, qtyLabel, toBase } from '@/lib/stock';
@@ -25,12 +18,68 @@ export interface StockLine {
 export const lineBase = (l: StockLine) =>
   toBase(/^\d+$/.test(l.quantity) ? Number(l.quantity) : 0, l.unit, l.product);
 
+/** Siempre las 3 opciones; las que el producto no tiene se ven deshabilitadas */
 function unitOptions(p: PickerProduct) {
   return [
-    { value: 'PIEZA' as const, label: p.baseUnit === 'PIEZA' ? 'Piezas' : 'Unidades' },
-    ...(p.unitsPerPackage ? [{ value: 'PAQUETE' as const, label: `Paquetes (${p.unitsPerPackage})` }] : []),
-    ...(p.unitsPerBox ? [{ value: 'CAJA' as const, label: `Cajas (${fmt(p.unitsPerBox)})` }] : []),
+    { value: 'PIEZA' as const, label: p.baseUnit === 'PIEZA' ? 'Piezas' : 'Unidades', detail: null, enabled: true },
+    {
+      value: 'PAQUETE' as const,
+      label: 'Paquetes',
+      detail: p.unitsPerPackage ? `× ${fmt(p.unitsPerPackage)}` : 'no aplica',
+      enabled: !!p.unitsPerPackage,
+    },
+    {
+      value: 'CAJA' as const,
+      label: 'Cajas',
+      detail: p.unitsPerBox ? `× ${fmt(p.unitsPerBox)}` : 'no aplica',
+      enabled: !!p.unitsPerBox,
+    },
   ];
+}
+
+/** Selector de unidad a la vista: Piezas | Paquetes | Cajas (la elegida en celeste) */
+function UnitToggle({
+  product,
+  value,
+  onChange,
+}: {
+  product: PickerProduct;
+  value: StockUnit;
+  onChange: (u: StockUnit) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label="Unidad" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+      {unitOptions(product).map((o) => {
+        const active = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={!o.enabled}
+            title={o.enabled ? undefined : `Este producto no viene en ${o.label.toLowerCase()}`}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              'flex min-w-[4.75rem] flex-col items-center rounded-md px-2.5 py-1 text-xs font-medium transition',
+              active
+                ? 'bg-sky-500 text-white shadow-sm'
+                : o.enabled
+                  ? 'text-foreground hover:bg-sky-50 hover:text-sky-700'
+                  : 'cursor-not-allowed text-muted-foreground/50',
+            )}
+          >
+            <span>{o.label}</span>
+            {o.detail && (
+              <span className={cn('text-[10px] font-normal', active ? 'text-sky-50' : 'text-muted-foreground')}>
+                {o.detail}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Buscador de productos (también funciona con lector de código de barras + Enter) */
@@ -172,27 +221,16 @@ export function StockLinesEditor({
                     {over && ' — no alcanza'}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Input
                     inputMode="numeric"
                     value={l.quantity}
                     onChange={(e) => update(i, { quantity: e.target.value.replace(/\D/g, '') })}
                     placeholder="0"
                     aria-label={`Cantidad de ${l.product.code}`}
-                    className={cn('w-24 text-right text-base font-semibold tabular-nums', over && 'border-red-400')}
+                    className={cn('h-10 w-24 text-right text-base font-semibold tabular-nums', over && 'border-red-400')}
                   />
-                  <Select value={l.unit} onValueChange={(v) => update(i, { unit: v as StockUnit })}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {unitOptions(l.product).map((o) => (
-                        <SelectItem key={o.value} value={o.value}>
-                          {o.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <UnitToggle product={l.product} value={l.unit} onChange={(unit) => update(i, { unit })} />
                   <span className="w-24 text-right text-xs text-muted-foreground tabular-nums">
                     {l.unit !== 'PIEZA' && base > 0 ? `= ${qtyLabel(base, l.product.baseUnit)}` : ''}
                   </span>
