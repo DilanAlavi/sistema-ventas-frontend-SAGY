@@ -13,6 +13,9 @@ import { TransfersPage } from '@/pages/inventory/transfers-page';
 import { MovementsPage } from '@/pages/inventory/movements-page';
 import { StockPage } from '@/pages/inventory/stock-page';
 import { PriceConfigPage } from '@/pages/prices/price-config-page';
+import { CustomersPage } from '@/pages/sales/customers-page';
+import { NewSalePage } from '@/pages/sales/new-sale-page';
+import { SalesDayPage } from '@/pages/sales/sales-day-page';
 import { PricesPage } from '@/pages/prices/prices-page';
 import { CatalogsPage } from '@/pages/products/catalogs-page';
 import { LabelsPage } from '@/pages/products/labels-page';
@@ -70,6 +73,11 @@ export function AppRoutes() {
             <Route path="inventario/anadir-stock" element={<AddStockPage />} />
           </Route>
           <Route path="inventario/bajo-stock" element={<LowStockPage />} />
+          <Route element={<RequireRole roles={['ADMIN', 'BRANCH_ADMIN', 'SELLER']} />}>
+            <Route path="ventas/nueva" element={<NewSalePage />} />
+            <Route path="ventas" element={<SalesDayPage />} />
+          </Route>
+          <Route path="ventas/clientes" element={<CustomersPage />} />
           <Route path="precios" element={<PricesPage />} />
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="precios/configuracion" element={<PriceConfigPage />} />

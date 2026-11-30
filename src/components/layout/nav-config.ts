@@ -1,4 +1,8 @@
 import {
+  CalendarCheck,
+  CirclePlus,
+  Contact,
+  ShoppingCart,
   Barcode,
   BadgeDollarSign,
   Receipt,
@@ -78,6 +82,15 @@ export const NAV: NavEntry[] = [
       { label: 'Envíos', to: '/inventario/envios', icon: Truck },
       { label: 'Bajo stock', to: '/inventario/bajo-stock', icon: AlertTriangle },
       { label: 'Movimientos', to: '/inventario/movimientos', icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: 'Ventas',
+    icon: ShoppingCart,
+    children: [
+      { label: 'Nueva venta', to: '/ventas/nueva', icon: CirclePlus, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
+      { label: 'Ventas del día', to: '/ventas', icon: CalendarCheck, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
+      { label: 'Clientes', to: '/ventas/clientes', icon: Contact },
     ],
   },
   {

@@ -74,6 +74,8 @@ export const MOVEMENT_LABELS: Record<string, string> = {
   TRANSFER_OUT: 'Envío (salida)',
   TRANSFER_IN: 'Envío (entrada)',
   TRANSFER_RETURN: 'Devolución de envío',
+  SALE: 'Venta',
+  SALE_CANCEL: 'Venta anulada',
 };
 
 export const transferNumber = (n: number) => `ENV-${String(n).padStart(6, '0')}`;

@@ -435,3 +435,86 @@ export interface PriceImportReport {
   changes: number;
   errors: { row: number; code: string | null; errors: string[] }[];
 }
+
+// ─────────────────────────────── Ventas ───────────────────────────────
+
+export interface Customer {
+  id: string;
+  name: string;
+  documentNumber: string | null;
+  phone: string | null;
+  priceListId: string;
+  isActive: boolean;
+  createdAt: string;
+  priceList: { id: string; name: string; isWholesale: boolean };
+}
+
+export interface CatalogItem {
+  id: string;
+  code: string;
+  name: string;
+  barcode: string;
+  brand: { name: string };
+  baseUnit: BaseUnit;
+  saleMultiple: number;
+  wholesaleClosedOnly: boolean;
+  minClosedUnits: number | null;
+  exactMatch: boolean;
+  presentations: EffectivePresentation[];
+}
+
+export interface CatalogResponse {
+  location: { id: string; name: string; zone: string };
+  defaultListId: string;
+  items: CatalogItem[];
+}
+
+export interface SellingLocation extends LocationSummary {
+  priceZone: { id: string; name: string } | null;
+}
+
+export interface SaleItem {
+  id: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  presentationName: string;
+  units: number;
+  quantity: number;
+  unitPrice: string;
+  subtotal: string;
+}
+
+export interface Sale {
+  id: string;
+  number: number;
+  locationId: string;
+  zoneName: string;
+  customerId: string | null;
+  customerName: string;
+  customerDocument: string | null;
+  priceListName: string;
+  total: string;
+  paid: string;
+  change: string;
+  status: 'COMPLETED' | 'CANCELLED';
+  stockDeducted: boolean;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  location: { id: string; name: string };
+  seller: UserSummary;
+  cancelledBy?: UserSummary | null;
+  items?: SaleItem[];
+  canCancel?: boolean;
+  _count?: { items: number };
+}
+
+export type SalesListResponse = Paginated<Sale> & {
+  summary: {
+    completedCount: number;
+    completedTotal: string;
+    cancelledCount: number;
+    bySeller: { seller: UserSummary; count: number; total: string }[];
+  };
+};

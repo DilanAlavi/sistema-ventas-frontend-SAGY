@@ -90,6 +90,11 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PRICE_LIST_UPDATED: 'Editó un tipo de cliente',
   PRICE_ZONE_CREATED: 'Creó una zona de precios',
   PRICE_ZONE_UPDATED: 'Editó una zona de precios',
+  SETTINGS_UPDATED: 'Cambió la configuración',
+  CUSTOMER_CREATED: 'Creó un cliente',
+  CUSTOMER_UPDATED: 'Editó un cliente',
+  SALE_CREATED: 'Registró una venta',
+  SALE_CANCELLED: 'Anuló una venta',
 };
 
 export const AUDIT_ACTION_TONE: Record<string, string> = {

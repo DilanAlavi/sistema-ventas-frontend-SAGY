@@ -1,0 +1,501 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileDown,
+  Loader2,
+  Minus,
+  Plus,
+  ScanBarcode,
+  Search,
+  ShoppingCart,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCurrentUser } from '@/auth/auth-context';
+import { CameraScanButton } from '@/components/barcode/camera-scanner';
+import { ErrorAlert, PageHeader, Tag } from '@/components/common';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useDebounce } from '@/hooks/use-debounce';
+import { api, getErrorMessage } from '@/lib/api';
+import { downloadFromApi } from '@/lib/download';
+import { formatBs } from '@/lib/pricing';
+import { cn } from '@/lib/utils';
+import type { CatalogItem, CatalogResponse, Customer, Sale, SellingLocation } from '@/types';
+import { CustomerPicker } from './customer-picker';
+
+interface Line {
+  key: string;
+  product: CatalogItem;
+  presentationId: string;
+  quantity: number;
+}
+
+const toCents = (v: string | null | undefined) => (v ? Math.round(Number(v) * 100) : 0);
+const saleNumber = (n: number) => `VTA-${String(n).padStart(6, '0')}`;
+
+/** Presentaciones que se pueden vender a este tipo de cliente */
+function allowedPresentations(p: CatalogItem, listId: string, isWholesale: boolean) {
+  return p.presentations.filter((x) => {
+    if (!x.prices[listId]) return false;
+    if (isWholesale && p.wholesaleClosedOnly && p.minClosedUnits && (x.units ?? 0) < p.minClosedUnits) return false;
+    return true;
+  });
+}
+
+export function NewSalePage() {
+  const user = useCurrentUser();
+  const [locationId, setLocationId] = useState('');
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [paid, setPaid] = useState('');
+  const [term, setTerm] = useState('');
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Sale | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const debounced = useDebounce(term, 250);
+
+  const { data: locations = [] } = useQuery({
+    queryKey: ['sales', 'locations'],
+    queryFn: async () => (await api.get<SellingLocation[]>('/sales/locations')).data,
+  });
+  useEffect(() => {
+    if (!locationId && locations.length) {
+      setLocationId(locations.find((l) => l.id === user.locationId)?.id ?? locations[0].id);
+    }
+  }, [locations, locationId, user.locationId]);
+  const location = locations.find((l) => l.id === locationId);
+
+  const { data: defaultList } = useQuery({
+    queryKey: ['sales', 'default-list'],
+    queryFn: async () => (await api.get<{ id: string; name: string }>('/sales/default-list')).data,
+  });
+
+  // Tipo de cliente actual: el del cliente o el de CLIENTE GENERAL
+  const listId = customer?.priceList.id ?? defaultList?.id ?? '';
+  const listName = customer?.priceList.name ?? defaultList?.name ?? '';
+  const isWholesale = customer?.priceList.isWholesale ?? false;
+
+  const { data: results, isFetching } = useQuery({
+    queryKey: ['sales', 'catalog', locationId, debounced],
+    queryFn: async () =>
+      (await api.get<CatalogResponse>('/sales/catalog', { params: { locationId, search: debounced } })).data,
+    enabled: !!locationId && debounced.trim().length > 0,
+  });
+
+  // Si cambia el cliente: se mantienen los productos y se recalculan los precios.
+  // Si una presentación no aplica al nuevo cliente, se cambia a la primera válida.
+  useEffect(() => {
+    if (!listId) return;
+    setLines((prev) => {
+      let changed = false;
+      const next = prev.map((l) => {
+        const allowed = allowedPresentations(l.product, listId, isWholesale);
+        if (allowed.some((a) => a.id === l.presentationId) || allowed.length === 0) return l;
+        changed = true;
+        return { ...l, presentationId: allowed[0].id };
+      });
+      if (changed) setNotice('Algunas presentaciones se cambiaron porque no aplican a este tipo de cliente.');
+      return changed ? next : prev;
+    });
+  }, [listId, isWholesale]);
+
+  const addProduct = (p: CatalogItem) => {
+    setError(null);
+    setNotice(null);
+    const allowed = allowedPresentations(p, listId, isWholesale);
+    if (allowed.length === 0) {
+      setError(`${p.code} ${p.name}: no tiene precio para ${listName} en esta zona`);
+      return;
+    }
+    setLines((prev) => {
+      const same = prev.find((l) => l.product.id === p.id && l.presentationId === allowed[0].id);
+      if (same) return prev.map((l) => (l === same ? { ...l, quantity: l.quantity + 1 } : l));
+      return [...prev, { key: crypto.randomUUID(), product: p, presentationId: allowed[0].id, quantity: 1 }];
+    });
+    setTerm('');
+    setOpen(false);
+    searchRef.current?.focus();
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const items = results?.items ?? [];
+      const exact = items.find((i) => i.exactMatch);
+      if (exact) addProduct(exact);
+      else if (items.length === 1) addProduct(items[0]);
+    }
+    if (e.key === 'Escape') setOpen(false);
+  };
+
+  const onScan = async (code: string) => {
+    if (!locationId) return;
+    try {
+      const { data } = await api.get<CatalogResponse>('/sales/catalog', { params: { locationId, search: code } });
+      const exact = data.items.find((i) => i.exactMatch) ?? (data.items.length === 1 ? data.items[0] : null);
+      if (exact) addProduct(exact);
+      else setError(`No se encontró ningún producto con el código ${code}`);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    }
+  };
+
+  const update = (key: string, patch: Partial<Line>) =>
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  const priced = useMemo(
+    () =>
+      lines.map((l) => {
+        const pres = l.product.presentations.find((x) => x.id === l.presentationId);
+        const price = pres?.prices[listId] ?? null;
+        const unitCents = toCents(price?.amount);
+        return { ...l, pres, price, unitCents, subtotalCents: unitCents * l.quantity };
+      }),
+    [lines, listId],
+  );
+  const totalCents = priced.reduce((s, l) => s + l.subtotalCents, 0);
+  const paidCents = toCents(paid || '0');
+  const changeCents = paidCents - totalCents;
+  const invalidLine = priced.find((l) => !l.price);
+
+  const mutation = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post<Sale>('/sales', {
+          locationId,
+          customerId: customer?.id ?? null,
+          paid: paidCents / 100,
+          items: lines.map((l) => ({ productId: l.product.id, presentationId: l.presentationId, quantity: l.quantity })),
+        })
+      ).data,
+    onSuccess: (sale) => {
+      setDone(sale);
+      setLines([]);
+      setPaid('');
+      setCustomer(null);
+      setError(null);
+      setNotice(null);
+    },
+    onError: (e) => setError(getErrorMessage(e, 'No se pudo registrar la venta')),
+  });
+
+  const charge = () => {
+    setError(null);
+    if (lines.length === 0) return setError('Agrega al menos un producto');
+    if (invalidLine) return setError(`${invalidLine.product.code}: sin precio para ${listName}`);
+    if (paidCents < totalCents) return setError('El monto recibido no alcanza el total');
+    mutation.mutate();
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Nueva venta"
+        description={location ? `${location.name} · zona ${location.priceZone?.name ?? '—'}` : 'Cargando sede…'}
+        actions={
+          locations.length > 1 && (
+            <Select
+              value={locationId}
+              onValueChange={(v) => {
+                if (lines.length && !window.confirm('Cambiar de sede cambia los precios. ¿Vaciar la venta actual?')) return;
+                setLines([]);
+                setLocationId(v);
+              }}
+            >
+              <SelectTrigger className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        }
+      />
+
+      {locations.length === 0 && (
+        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Tu sede no puede vender (no tiene zona de precios). Pide al administrador que la configure.
+        </p>
+      )}
+
+      <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+        <div className="space-y-4">
+          {/* Cliente */}
+          <Card className="gap-2 p-4">
+            <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Cliente</p>
+            <CustomerPicker customer={customer} onChange={setCustomer} defaultListName={defaultList?.name ?? 'MENOR 1'} />
+            {!customer && (
+              <p className="text-xs text-muted-foreground">
+                Sin cliente: se vende a <b>CLIENTE GENERAL</b> con precio <b>{defaultList?.name}</b>.
+              </p>
+            )}
+          </Card>
+
+          {/* Buscador / escáner */}
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                ref={searchRef}
+                value={term}
+                autoFocus
+                disabled={!locationId}
+                onChange={(e) => {
+                  setTerm(e.target.value);
+                  setOpen(true);
+                }}
+                onFocus={() => setOpen(true)}
+                onBlur={() => setTimeout(() => setOpen(false), 150)}
+                onKeyDown={onKey}
+                placeholder="Buscar o escanear producto (nombre, código, código de barras)…"
+                className="h-12 pr-10 pl-10 text-base"
+              />
+              {isFetching ? (
+                <Loader2 className="absolute top-1/2 right-3 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
+              ) : (
+                <ScanBarcode className="absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted-foreground" />
+              )}
+              {open && debounced.trim() && results && (
+                <div className="absolute z-50 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border bg-popover shadow-lg">
+                  {results.items.length === 0 ? (
+                    <p className="p-4 text-center text-sm text-muted-foreground">Sin resultados</p>
+                  ) : (
+                    results.items.map((p) => {
+                      const allowed = allowedPresentations(p, listId, isWholesale);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => addProduct(p)}
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted"
+                        >
+                          <span className="w-24 shrink-0 truncate font-mono text-xs text-muted-foreground">{p.code}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{p.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {allowed.length
+                                ? allowed.map((a) => `${a.name} ${a.prices[listId]?.amount}`).join(' · ')
+                                : `Sin precio para ${listName}`}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+            <CameraScanButton onDetected={(c) => void onScan(c)} className="h-12 w-12" />
+          </div>
+
+          <ErrorAlert message={error} />
+          {notice && (
+            <p className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <AlertTriangle className="size-4" /> {notice}
+            </p>
+          )}
+
+          {/* Carrito */}
+          <Card className="gap-0 overflow-hidden py-0">
+            {priced.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-14 text-center text-muted-foreground">
+                <ShoppingCart className="size-10" />
+                <p className="text-sm">Busca o escanea productos para empezar la venta.</p>
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {priced.map((l) => {
+                  const options = l.product.presentations;
+                  return (
+                    <li key={l.key} className="space-y-2.5 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs text-muted-foreground">{l.product.code}</p>
+                          <p className="font-medium">{l.product.name}</p>
+                        </div>
+                        <Button variant="ghost" size="icon-sm" onClick={() => setLines((p) => p.filter((x) => x.key !== l.key))} aria-label="Quitar">
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      </div>
+                        {/* Presentación: botones visibles; la elegida en celeste */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {options.map((o) => {
+                            const ok = allowedPresentations(l.product, listId, isWholesale).some((a) => a.id === o.id);
+                            const active = o.id === l.presentationId;
+                            return (
+                              <button
+                                key={o.id}
+                                type="button"
+                                disabled={!ok}
+                                onClick={() => update(l.key, { presentationId: o.id })}
+                                title={ok ? undefined : isWholesale && l.product.wholesaleClosedOnly ? 'Al mayor solo cerrados' : `Sin precio para ${listName}`}
+                                className={cn(
+                                  'rounded-md border px-2.5 py-1 text-xs font-medium transition',
+                                  active
+                                    ? 'border-sky-500 bg-sky-500 text-white'
+                                    : ok
+                                      ? 'hover:bg-sky-50'
+                                      : 'cursor-not-allowed text-muted-foreground/50 line-through',
+                                )}
+                              >
+                                {o.name}
+                                {o.units && o.units > 1 ? ` (${o.units})` : ''}
+                                {ok && <span className={cn('ml-1', active ? 'text-sky-50' : 'text-muted-foreground')}>{o.prices[listId]?.amount}</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-1">
+                          <Button size="icon-sm" variant="outline" onClick={() => update(l.key, { quantity: Math.max(1, l.quantity - 1) })} aria-label="Menos">
+                            <Minus />
+                          </Button>
+                          <Input
+                            inputMode="numeric"
+                            value={String(l.quantity)}
+                            onChange={(e) => update(l.key, { quantity: Math.max(1, Number(e.target.value.replace(/\D/g, '')) || 1) })}
+                            className="h-8 w-14 text-center font-semibold tabular-nums"
+                            aria-label="Cantidad"
+                          />
+                          <Button size="icon-sm" variant="outline" onClick={() => update(l.key, { quantity: l.quantity + 1 })} aria-label="Más">
+                            <Plus />
+                          </Button>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xs text-muted-foreground">{l.price ? `${l.quantity} × ${l.price.amount}` : 'sin precio'}</p>
+                          <p className="text-lg font-semibold tabular-nums">{(l.subtotalCents / 100).toFixed(2)}</p>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        {/* Cobro */}
+        <div className="xl:sticky xl:top-20 xl:self-start">
+          <Card className="gap-4 p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Precio</span>
+              <Tag className={cn(isWholesale ? 'border-violet-200 bg-violet-50 text-violet-700' : 'border-sky-200 bg-sky-50 text-sky-700')}>
+                {listName}
+              </Tag>
+            </div>
+            <div className="flex items-end justify-between border-b pb-4">
+              <span className="text-sm text-muted-foreground">{lines.length} producto(s)</span>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">TOTAL</p>
+                <p className="text-3xl font-bold tabular-nums">{formatBs(totalCents / 100)}</p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Wallet className="size-4" /> Recibido en efectivo
+              </label>
+              <Input
+                inputMode="decimal"
+                value={paid}
+                onChange={(e) => setPaid(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))}
+                placeholder="0.00"
+                className="h-12 text-right text-xl font-semibold tabular-nums"
+              />
+              <div className="grid grid-cols-4 gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => setPaid((totalCents / 100).toFixed(2))}>
+                  Exacto
+                </Button>
+                {[50, 100, 200].map((v) => (
+                  <Button key={v} size="sm" variant="outline" onClick={() => setPaid(String(v))}>
+                    {v}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div
+              className={cn(
+                'flex items-center justify-between rounded-lg px-3 py-2.5',
+                paid && changeCents < 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800',
+              )}
+            >
+              <span className="text-sm font-medium">{paid && changeCents < 0 ? 'Falta' : 'Cambio'}</span>
+              <span className="text-xl font-bold tabular-nums">{formatBs(Math.abs(paid ? changeCents : 0) / 100)}</span>
+            </div>
+            <Button size="lg" className="h-12 text-base" onClick={charge} disabled={mutation.isPending || lines.length === 0}>
+              {mutation.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+              Cobrar {totalCents > 0 && formatBs(totalCents / 100)}
+            </Button>
+            <p className="text-center text-[11px] text-muted-foreground">Pago en efectivo · los precios no se pueden modificar</p>
+          </Card>
+        </div>
+      </div>
+
+      {/* Venta registrada */}
+      <Dialog open={!!done} onOpenChange={(o) => !o && setDone(null)}>
+        <DialogContent showCloseButton={false} className="max-w-sm text-center sm:max-w-sm">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-success/15">
+            <CheckCircle2 className="size-9 text-success" />
+          </div>
+          <DialogTitle className="text-center text-xl">Venta registrada</DialogTitle>
+          {done && (
+            <DialogDescription asChild>
+              <div className="space-y-1 text-center">
+                <p className="font-mono text-base font-semibold text-foreground">{saleNumber(done.number)}</p>
+                <p>
+                  {done.customerName} · {done.priceListName}
+                </p>
+                <p className="pt-2 text-foreground">
+                  Total <b>{formatBs(done.total)}</b> · Recibido {formatBs(done.paid)}
+                </p>
+                <p className="text-2xl font-bold text-emerald-700">Cambio {formatBs(done.change)}</p>
+              </div>
+            </DialogDescription>
+          )}
+          <div className="mt-2 grid gap-2">
+            <Button
+              variant="outline"
+              onClick={() => done && void downloadFromApi(`/sales/${done.id}/pdf`, `nota-${saleNumber(done.number)}.pdf`)}
+            >
+              <FileDown /> Descargar nota (PDF)
+            </Button>
+            <Button
+              size="lg"
+              autoFocus
+              onClick={() => {
+                setDone(null);
+                setTimeout(() => searchRef.current?.focus(), 100);
+              }}
+            >
+              Nueva venta
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
