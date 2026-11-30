@@ -1,0 +1,213 @@
+import type {
+  CiExtension,
+  LocationType,
+  Role,
+  SessionEndReason,
+  User,
+} from '@/types';
+
+export const TIME_ZONE = 'America/La_Paz';
+
+export const ROLE_LABELS: Record<Role, string> = {
+  ADMIN: 'Administrador',
+  BRANCH_ADMIN: 'Admin Sucursal',
+  SELLER: 'Vendedor',
+  INVENTORY: 'Inventario',
+};
+
+export const ROLE_BADGE_CLASS: Record<Role, string> = {
+  ADMIN: 'bg-violet-100 text-violet-700 border-violet-200',
+  BRANCH_ADMIN: 'bg-blue-100 text-blue-700 border-blue-200',
+  SELLER: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  INVENTORY: 'bg-amber-100 text-amber-800 border-amber-200',
+};
+
+export const LOCATION_TYPE_LABELS: Record<LocationType, string> = {
+  HEADQUARTERS: 'Central',
+  BRANCH: 'Sucursal',
+  WAREHOUSE: 'Almacén',
+};
+
+export const LOCATION_TYPE_BADGE_CLASS: Record<LocationType, string> = {
+  HEADQUARTERS: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+  BRANCH: 'bg-sky-100 text-sky-700 border-sky-200',
+  WAREHOUSE: 'bg-orange-100 text-orange-700 border-orange-200',
+};
+
+export const CI_EXTENSIONS: { value: CiExtension; label: string }[] = [
+  { value: 'LP', label: 'LP - La Paz' },
+  { value: 'CB', label: 'CB - Cochabamba' },
+  { value: 'SC', label: 'SC - Santa Cruz' },
+  { value: 'OR', label: 'OR - Oruro' },
+  { value: 'PT', label: 'PT - Potosí' },
+  { value: 'CH', label: 'CH - Chuquisaca' },
+  { value: 'TJ', label: 'TJ - Tarija' },
+  { value: 'BE', label: 'BE - Beni' },
+  { value: 'PD', label: 'PD - Pando' },
+];
+
+export const SESSION_END_LABELS: Record<SessionEndReason, string> = {
+  MANUAL: 'Cerró sesión',
+  INACTIVITY: 'Inactividad',
+  EXPIRED: 'Expiró',
+  FORCED: 'Forzado (desactivado)',
+};
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  LOGIN: 'Inicio de sesión',
+  LOGIN_FAILED: 'Intento fallido de ingreso',
+  ACCOUNT_LOCKED: 'Cuenta bloqueada',
+  LOGOUT: 'Cierre de sesión',
+  USER_CREATED: 'Creó un usuario',
+  USER_UPDATED: 'Editó un usuario',
+  USER_PASSWORD_RESET: 'Cambió contraseña de un usuario',
+  USER_ACTIVATED: 'Activó un usuario',
+  USER_DEACTIVATED: 'Desactivó un usuario',
+  LOCATION_CREATED: 'Creó una sede',
+  LOCATION_UPDATED: 'Editó una sede',
+  COMPANY_UPDATED: 'Editó la información de la empresa',
+};
+
+export const AUDIT_ACTION_TONE: Record<string, string> = {
+  LOGIN: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  LOGOUT: 'bg-slate-100 text-slate-700 border-slate-200',
+  LOGIN_FAILED: 'bg-red-100 text-red-700 border-red-200',
+  ACCOUNT_LOCKED: 'bg-red-100 text-red-700 border-red-200',
+  USER_DEACTIVATED: 'bg-orange-100 text-orange-700 border-orange-200',
+};
+
+export const FIELD_LABELS: Record<string, string> = {
+  username: 'Usuario',
+  firstName: 'Nombre',
+  lastName: 'Primer apellido',
+  secondLastName: 'Segundo apellido',
+  ciNumber: 'CI',
+  ciComplement: 'Complemento CI',
+  ciExtension: 'Expedido',
+  email: 'Correo',
+  phone: 'Celular',
+  address: 'Dirección',
+  role: 'Rol',
+  locationId: 'Sede',
+  code: 'Código',
+  name: 'Nombre',
+  type: 'Tipo',
+  isActive: 'Estado',
+};
+
+export const LOGIN_FAILED_REASONS: Record<string, string> = {
+  USER_NOT_FOUND: 'usuario inexistente',
+  USER_INACTIVE: 'usuario desactivado',
+  ACCOUNT_LOCKED: 'cuenta bloqueada',
+  WRONG_PASSWORD: 'contraseña incorrecta',
+};
+
+export function fullName(
+  u: Pick<User, 'firstName' | 'lastName'> & { secondLastName?: string | null },
+) {
+  return [u.firstName, u.lastName, u.secondLastName].filter(Boolean).join(' ');
+}
+
+export function initials(u: Pick<User, 'firstName' | 'lastName'>) {
+  return `${u.firstName[0] ?? ''}${u.lastName[0] ?? ''}`.toUpperCase();
+}
+
+export function formatCi(u: Pick<User, 'ciNumber' | 'ciComplement' | 'ciExtension'>) {
+  return `${u.ciNumber}${u.ciComplement ? `-${u.ciComplement}` : ''} ${u.ciExtension}`;
+}
+
+const dateTimeFmt = new Intl.DateTimeFormat('es-BO', {
+  timeZone: TIME_ZONE,
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+const dateFmt = new Intl.DateTimeFormat('es-BO', {
+  timeZone: TIME_ZONE,
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+const timeFmt = new Intl.DateTimeFormat('es-BO', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+export function formatDateTime(value?: string | null) {
+  return value ? dateTimeFmt.format(new Date(value)) : '—';
+}
+
+export function formatDate(value?: string | null) {
+  return value ? dateFmt.format(new Date(value)) : '—';
+}
+
+export function formatTime(value?: string | null) {
+  return value ? timeFmt.format(new Date(value)) : '—';
+}
+
+/** Duración legible entre dos fechas: "2 h 15 min" */
+export function formatDuration(from: string, to?: string | null) {
+  const ms = (to ? new Date(to) : new Date()).getTime() - new Date(from).getTime();
+  const totalMin = Math.max(0, Math.round(ms / 60_000));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m} min`;
+  return `${h} h ${m} min`;
+}
+
+/** Hace cuánto: "hace 5 min" */
+export function timeAgo(value?: string | null) {
+  if (!value) return 'Nunca';
+  const diffMin = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
+  if (diffMin < 1) return 'Hace un momento';
+  if (diffMin < 60) return `Hace ${diffMin} min`;
+  const h = Math.round(diffMin / 60);
+  if (h < 24) return `Hace ${h} h`;
+  const d = Math.round(h / 24);
+  if (d < 30) return `Hace ${d} día${d === 1 ? '' : 's'}`;
+  return formatDate(value);
+}
+
+/** Navegador legible a partir del user-agent */
+export function describeUserAgent(ua?: string | null) {
+  if (!ua) return '—';
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Chrome\//.test(ua)
+        ? 'Chrome'
+        : /Firefox\//.test(ua)
+          ? 'Firefox'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : ua.split(' ')[0];
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad/.test(ua)
+        ? 'iOS'
+        : /Mac OS/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : '';
+  return os ? `${browser} · ${os}` : browser;
+}
+
+/** Fecha "YYYY-MM-DD" → inicio/fin del día en hora de Bolivia (ISO) */
+export function dayStartIso(day: string) {
+  return `${day}T00:00:00-04:00`;
+}
+export function dayEndIso(day: string) {
+  return `${day}T23:59:59-04:00`;
+}

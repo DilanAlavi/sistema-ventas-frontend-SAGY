@@ -1,0 +1,67 @@
+import {
+  Building2,
+  Info,
+  LayoutDashboard,
+  MapPin,
+  ShieldCheck,
+  UserCircle,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Role } from '@/types';
+
+export interface NavLinkItem {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  /** Si se omite, lo ven todos los roles */
+  roles?: Role[];
+}
+
+export interface NavGroupItem {
+  label: string;
+  icon: LucideIcon;
+  children: NavLinkItem[];
+}
+
+export type NavEntry = NavLinkItem | NavGroupItem;
+
+export const isGroup = (e: NavEntry): e is NavGroupItem => 'children' in e;
+
+/**
+ * Menú lateral. Para agregar un módulo nuevo (Ventas, Inventario…),
+ * se añade aquí y se crea su ruta en router.tsx.
+ */
+export const NAV: NavEntry[] = [
+  { label: 'Inicio', to: '/', icon: LayoutDashboard },
+  {
+    label: 'Empresa',
+    icon: Building2,
+    children: [
+      { label: 'Usuarios', to: '/empresa/usuarios', icon: Users, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+      { label: 'Sedes', to: '/empresa/sedes', icon: MapPin, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+      { label: 'Auditoría', to: '/empresa/auditoria', icon: ShieldCheck, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+      { label: 'Información', to: '/empresa/informacion', icon: Info, roles: ['ADMIN'] },
+      { label: 'Mi perfil', to: '/empresa/mi-perfil', icon: UserCircle },
+    ],
+  },
+];
+
+export function visibleNav(role: Role): NavEntry[] {
+  const allowed = (item: NavLinkItem) => !item.roles || item.roles.includes(role);
+  return NAV.flatMap<NavEntry>((entry) => {
+    if (!isGroup(entry)) return allowed(entry) ? [entry] : [];
+    const children = entry.children.filter(allowed);
+    return children.length ? [{ ...entry, children }] : [];
+  });
+}
+
+/** Título de la sección actual (para la barra superior) */
+export function titleForPath(pathname: string): string {
+  for (const entry of NAV) {
+    const items = isGroup(entry) ? entry.children : [entry];
+    const match = items.find((i) => i.to === pathname);
+    if (match) return isGroup(entry) ? `${entry.label} / ${match.label}` : match.label;
+  }
+  return '';
+}

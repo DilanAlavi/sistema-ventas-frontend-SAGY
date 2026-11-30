@@ -1,0 +1,52 @@
+import { Link, Route, Routes } from 'react-router-dom';
+import { RedirectIfAuthenticated, RequireAuth, RequireRole } from '@/auth/route-guards';
+import { AppLayout } from '@/components/layout/app-layout';
+import { Button } from '@/components/ui/button';
+import { AuditPage } from '@/pages/audit/audit-page';
+import { CompanyPage } from '@/pages/company-page';
+import { DashboardPage } from '@/pages/dashboard-page';
+import { LocationsPage } from '@/pages/locations/locations-page';
+import { LoginPage } from '@/pages/login-page';
+import { ProfilePage } from '@/pages/profile-page';
+import { UsersPage } from '@/pages/users/users-page';
+
+function NotFound() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
+      <p className="text-5xl font-bold text-primary">404</p>
+      <p className="text-muted-foreground">La página que buscas no existe.</p>
+      <Button asChild variant="outline">
+        <Link to="/">Volver al inicio</Link>
+      </Button>
+    </div>
+  );
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<RedirectIfAuthenticated />}>
+        <Route path="/login" element={<LoginPage />} />
+      </Route>
+
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="empresa/mi-perfil" element={<ProfilePage />} />
+
+          <Route element={<RequireRole roles={['ADMIN', 'BRANCH_ADMIN']} />}>
+            <Route path="empresa/usuarios" element={<UsersPage />} />
+            <Route path="empresa/sedes" element={<LocationsPage />} />
+            <Route path="empresa/auditoria" element={<AuditPage />} />
+          </Route>
+
+          <Route element={<RequireRole roles={['ADMIN']} />}>
+            <Route path="empresa/informacion" element={<CompanyPage />} />
+          </Route>
+
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Route>
+    </Routes>
+  );
+}
