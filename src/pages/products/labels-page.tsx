@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import JsBarcode from 'jsbarcode';
-import { Loader2, Minus, Plus, Printer, Search } from 'lucide-react';
+import { BookOpen, Loader2, Minus, Plus, Printer, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader } from '@/components/common';
@@ -15,6 +15,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useCategories } from '@/hooks/use-catalogs';
+import { useCompany } from '@/hooks/use-company';
+import { CATALOG_PER_PAGE, downloadCatalogPdf } from '@/lib/catalog-pdf';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { Paginated, Product } from '@/types';
@@ -99,6 +101,8 @@ export function LabelsPage() {
   const [copies, setCopies] = useState<Record<string, number>>({});
   const [defaultCopies, setDefaultCopies] = useState(1);
   const [printing, setPrinting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const { data: company } = useCompany();
 
   const filtered = products.filter((p) => {
     if (categoryId !== ALL && p.category.id !== categoryId) return false;
@@ -124,6 +128,24 @@ export function LabelsPage() {
     };
   }, [printing]);
 
+  // Catálogo: los productos filtrados (sin copias), uno por fila
+  const catalogPages = Math.ceil(filtered.length / CATALOG_PER_PAGE);
+  const downloadCatalog = async () => {
+    setDownloading(true);
+    try {
+      const items = filtered.map((p) => ({
+        code: p.code,
+        name: p.name,
+        barcode: p.barcode,
+        brand: p.brand.name,
+        category: p.category.name,
+      }));
+      await downloadCatalogPdf(items, company?.name);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const setCopy = (id: string, n: number) => setCopies((c) => ({ ...c, [id]: Math.max(0, Math.min(99, n)) }));
 
   return (
@@ -132,10 +154,16 @@ export function LabelsPage() {
         title="Etiquetas de código de barras"
         description="Imprime en hoja carta (30 etiquetas por hoja) o guarda como PDF desde la ventana de impresión."
         actions={
-          <Button onClick={() => setPrinting(true)} disabled={labels.length === 0 || printing}>
-            {printing ? <Loader2 className="animate-spin" /> : <Printer />}
-            Imprimir / PDF ({labels.length} etiquetas · {pages} hoja{pages === 1 ? '' : 's'})
-          </Button>
+          <div className="flex flex-col items-stretch gap-2 sm:items-end">
+            <Button onClick={() => setPrinting(true)} disabled={labels.length === 0 || printing}>
+              {printing ? <Loader2 className="animate-spin" /> : <Printer />}
+              Imprimir / PDF ({labels.length} etiquetas · {pages} hoja{pages === 1 ? '' : 's'})
+            </Button>
+            <Button variant="outline" onClick={downloadCatalog} disabled={filtered.length === 0 || downloading}>
+              {downloading ? <Loader2 className="animate-spin" /> : <BookOpen />}
+              Descargar catálogo ({filtered.length} productos · {catalogPages} hoja{catalogPages === 1 ? '' : 's'})
+            </Button>
+          </div>
         }
       />
 
