@@ -331,6 +331,8 @@ export interface PriceList {
   name: string;
   sortOrder: number;
   isWholesale: boolean;
+  /** Precio Plus: solo el Admin lo asigna */
+  isSpecial: boolean;
   fallbackListId: string | null;
   isActive: boolean;
   fallback?: { id: string; name: string } | null;
@@ -446,7 +448,7 @@ export interface Customer {
   priceListId: string;
   isActive: boolean;
   createdAt: string;
-  priceList: { id: string; name: string; isWholesale: boolean };
+  priceList: { id: string; name: string; isWholesale: boolean; isSpecial: boolean };
 }
 
 export interface CatalogItem {
@@ -518,3 +520,19 @@ export type SalesListResponse = Paginated<Sale> & {
     bySeller: { seller: UserSummary; count: number; total: string }[];
   };
 };
+
+export interface PlusPriceRow {
+  productId: string;
+  productCode: string;
+  productName: string;
+  presentation: string;
+  presentationOrder: number;
+  zone: string;
+  mode: PriceMode;
+  amount: number | null;
+}
+
+export interface PlusList extends PriceList {
+  customers: { id: string; name: string; documentNumber: string | null; phone: string | null; isActive: boolean }[];
+  prices: PlusPriceRow[];
+}

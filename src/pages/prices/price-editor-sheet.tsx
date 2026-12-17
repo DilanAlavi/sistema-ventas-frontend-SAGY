@@ -122,7 +122,16 @@ function PriceCellInput({
   );
 }
 
-export function PriceEditorSheet({ productId, onClose }: { productId: string | null; onClose: () => void }) {
+export function PriceEditorSheet({
+  productId,
+  onClose,
+  focusListId,
+}: {
+  productId: string | null;
+  onClose: () => void;
+  /** Precio Plus a mostrar aunque el producto aún no tenga precio en él */
+  focusListId?: string;
+}) {
   const queryClient = useQueryClient();
   const showSuccess = useSuccessDialog();
   const [presentations, setPresentations] = useState<EditPresentation[]>([]);
@@ -131,6 +140,8 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
   const [closedOnly, setClosedOnly] = useState(false);
   const [zoneTab, setZoneTab] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [extraPlus, setExtraPlus] = useState<string[]>([]);
+  useEffect(() => setExtraPlus([]), [productId]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['prices', 'product', productId],
@@ -167,7 +178,20 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
   }, [data]);
 
   const product = data?.product;
-  const lists = useMemo(() => (data?.lists ?? []).filter((l) => l.isActive), [data]);
+  // Las columnas Plus solo aparecen si el producto tiene precio Plus o si se agregan a mano
+  const lists = useMemo(
+    () =>
+      (data?.lists ?? []).filter(
+        (l) =>
+          l.isActive &&
+          (!l.isSpecial ||
+            l.id === focusListId ||
+            extraPlus.includes(l.id) ||
+            (data?.prices ?? []).some((r) => r.priceListId === l.id)),
+      ),
+    [data, focusListId, extraPlus],
+  );
+  const hiddenPlus = (data?.lists ?? []).filter((l) => l.isActive && l.isSpecial && !lists.includes(l));
   const listMap = useMemo(() => new Map<string, PriceList>((data?.lists ?? []).map((l) => [l.id, l])), [data]);
   const pack = product ?? { unitsPerPackage: null, unitsPerBox: null };
   const sorted = [...presentations].sort((a, b) => (unitsOf(a, pack) ?? 0) - (unitsOf(b, pack) ?? 0));
@@ -464,6 +488,20 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
                             <Copy /> Copiar de {z.name}
                           </Button>
                         ))}
+                      {hiddenPlus.length > 0 && (
+                        <select
+                          className="h-8 rounded-md border bg-background px-2 text-sm"
+                          value=""
+                          onChange={(ev) => ev.target.value && setExtraPlus((x) => [...x, ev.target.value])}
+                        >
+                          <option value="">+ Columna precio Plus…</option>
+                          {hiddenPlus.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                     {data.zones.map((z) => (
                       <TabsContent key={z.id} value={z.id} className="mt-3">
@@ -475,6 +513,7 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
                                 {lists.map((l) => (
                                   <th key={l.id} className="px-3 py-2 font-medium whitespace-nowrap">
                                     {l.name}
+                                    {l.isSpecial && <Tag className="ml-1 border-amber-200 bg-amber-50 text-[10px] text-amber-700">plus</Tag>}
                                     {l.isWholesale && <Tag className="ml-1 border-sky-200 bg-sky-50 text-[10px] text-sky-700">mayor</Tag>}
                                     {l.fallback && <span className="block text-[10px] font-normal">si no: {l.fallback.name}</span>}
                                   </th>

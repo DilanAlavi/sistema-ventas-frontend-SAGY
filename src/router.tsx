@@ -13,6 +13,7 @@ import { TransfersPage } from '@/pages/inventory/transfers-page';
 import { MovementsPage } from '@/pages/inventory/movements-page';
 import { StockPage } from '@/pages/inventory/stock-page';
 import { PriceConfigPage } from '@/pages/prices/price-config-page';
+import { PlusPricesPage } from '@/pages/prices/plus-prices-page';
 import { CustomersPage } from '@/pages/sales/customers-page';
 import { NewSalePage } from '@/pages/sales/new-sale-page';
 import { SalesDayPage } from '@/pages/sales/sales-day-page';
@@ -81,6 +82,7 @@ export function AppRoutes() {
           <Route path="precios" element={<PricesPage />} />
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="precios/configuracion" element={<PriceConfigPage />} />
+            <Route path="precios/plus" element={<PlusPricesPage />} />
           </Route>
           <Route path="inventario/movimientos" element={<MovementsPage />} />
 

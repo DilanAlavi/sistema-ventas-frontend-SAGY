@@ -35,7 +35,10 @@ export function CustomerFormDialog({
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const { data: config } = usePriceConfig();
-  const lists = (config?.lists ?? []).filter((l) => l.isActive);
+  const isAdmin = user.role === 'ADMIN';
+  // Los precios Plus solo los asigna el Admin
+  const lists = (config?.lists ?? []).filter((l) => l.isActive && (isAdmin || !l.isSpecial));
+  const lockedPlus = !isAdmin && !!customer?.priceList.isSpecial;
   const [name, setName] = useState('');
   const [doc, setDoc] = useState('');
   const [phone, setPhone] = useState('');
@@ -59,7 +62,7 @@ export function CustomerFormDialog({
         name: name.trim().toUpperCase(),
         documentNumber: doc.trim() ? doc.trim().toUpperCase() : null,
         phone: phone.trim() || null,
-        priceListId: listId,
+        ...(lockedPlus ? {} : { priceListId: listId }),
         ...(customer && user.role === 'ADMIN' ? { isActive } : {}),
       };
       return customer
@@ -77,7 +80,7 @@ export function CustomerFormDialog({
   const submit = () => {
     setError(null);
     if (!name.trim()) return setError('El nombre es obligatorio');
-    if (!listId) return setError('Elige el tipo de cliente');
+    if (!listId && !lockedPlus) return setError('Elige el tipo de cliente');
     if (phone && !/^\d{7,8}$/.test(phone)) return setError('El celular debe tener 7 u 8 dígitos');
     mutation.mutate();
   };
@@ -108,6 +111,11 @@ export function CustomerFormDialog({
             </Field>
           </div>
           <Field label="Tipo de cliente" required>
+            {lockedPlus ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <b>{customer?.priceList.name}</b> · precio Plus asignado por el Administrador
+              </p>
+            ) : (
             <div className="grid grid-cols-2 gap-2">
               {lists.map((l) => (
                 <button
@@ -120,14 +128,15 @@ export function CustomerFormDialog({
                   )}
                 >
                   {l.name}
-                  {l.isWholesale && (
+                  {(l.isWholesale || l.isSpecial) && (
                     <span className={cn('block text-[10px] font-normal', listId === l.id ? 'text-sky-50' : 'text-muted-foreground')}>
-                      mayorista
+                      {l.isSpecial ? 'plus' : 'mayorista'}
                     </span>
                   )}
                 </button>
               ))}
             </div>
+            )}
           </Field>
           {customer && user.role === 'ADMIN' && (
             <label className="flex items-center gap-2 text-sm">

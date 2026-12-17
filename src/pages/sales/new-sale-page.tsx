@@ -404,7 +404,16 @@ export function NewSalePage() {
           <Card className="gap-4 p-5">
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Precio</span>
-              <Tag className={cn(isWholesale ? 'border-violet-200 bg-violet-50 text-violet-700' : 'border-sky-200 bg-sky-50 text-sky-700')}>
+              <Tag
+                className={cn(
+                  customer?.priceList.isSpecial
+                    ? 'border-amber-300 bg-amber-50 text-amber-700'
+                    : isWholesale
+                      ? 'border-violet-200 bg-violet-50 text-violet-700'
+                      : 'border-sky-200 bg-sky-50 text-sky-700',
+                )}
+              >
+                {customer?.priceList.isSpecial && '★ PLUS · '}
                 {listName}
               </Tag>
             </div>

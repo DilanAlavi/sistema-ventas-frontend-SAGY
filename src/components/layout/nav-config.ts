@@ -7,6 +7,7 @@ import {
   BadgeDollarSign,
   Receipt,
   Settings2,
+  Star,
   AlertTriangle,
   ArrowLeftRight,
   ClipboardList,
@@ -99,6 +100,7 @@ export const NAV: NavEntry[] = [
     children: [
       { label: 'Lista de precios', to: '/precios', icon: Receipt },
       { label: 'Configuración', to: '/precios/configuracion', icon: Settings2, roles: ['ADMIN'] },
+      { label: 'Precios Plus', to: '/precios/plus', icon: Star, roles: ['ADMIN'] },
     ],
   },
 ];

@@ -48,7 +48,10 @@ export function CustomerPicker({
             {customer.phone ? ` · ${customer.phone}` : ''}
           </p>
         </div>
-        <Tag className="border-sky-300 bg-white text-sky-700">{customer.priceList.name}</Tag>
+        <Tag className={customer.priceList.isSpecial ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-sky-300 bg-white text-sky-700'}>
+          {customer.priceList.isSpecial && '★ '}
+          {customer.priceList.name}
+        </Tag>
         <Button variant="ghost" size="icon-sm" onClick={() => onChange(null)} aria-label="Quitar cliente">
           <X />
         </Button>

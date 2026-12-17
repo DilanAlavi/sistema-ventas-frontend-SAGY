@@ -48,12 +48,26 @@ function Toggle({ value, onChange, label, hint }: { value: boolean; onChange: (v
   );
 }
 
-function ListDialog({ list, lists, open, onClose }: { list: PriceList | null; lists: PriceList[]; open: boolean; onClose: () => void }) {
+export function ListDialog({
+  list,
+  lists,
+  open,
+  onClose,
+  special = false,
+}: {
+  list: PriceList | null;
+  lists: PriceList[];
+  open: boolean;
+  onClose: () => void;
+  /** Al crear: nace como precio Plus (mayorista y hereda del primer mayorista) */
+  special?: boolean;
+}) {
   const queryClient = useQueryClient();
   const showSuccess = useSuccessDialog();
   const [name, setName] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
   const [isWholesale, setIsWholesale] = useState(false);
+  const [isSpecial, setIsSpecial] = useState(false);
   const [fallback, setFallback] = useState(NONE);
   const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +76,13 @@ function ListDialog({ list, lists, open, onClose }: { list: PriceList | null; li
     if (!open) return;
     setName(list?.name ?? '');
     setSortOrder(String(list?.sortOrder ?? lists.length + 1));
-    setIsWholesale(list?.isWholesale ?? false);
-    setFallback(list?.fallbackListId ?? NONE);
+    const defaultFallback = special ? lists.find((l) => l.isWholesale && !l.isSpecial)?.id : undefined;
+    setIsWholesale(list?.isWholesale ?? special);
+    setIsSpecial(list?.isSpecial ?? special);
+    setFallback(list?.fallbackListId ?? defaultFallback ?? NONE);
     setIsActive(list?.isActive ?? true);
     setError(null);
-  }, [open, list, lists.length]);
+  }, [open, list, lists, special]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -74,6 +90,7 @@ function ListDialog({ list, lists, open, onClose }: { list: PriceList | null; li
         name: name.trim().toUpperCase(),
         sortOrder: Number(sortOrder) || 0,
         isWholesale,
+        isSpecial,
         fallbackListId: fallback === NONE ? null : fallback,
         ...(list ? { isActive } : {}),
       };
@@ -91,8 +108,12 @@ function ListDialog({ list, lists, open, onClose }: { list: PriceList | null; li
     <Dialog open={open} onOpenChange={(o) => !o && !mutation.isPending && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{list ? 'Editar tipo de cliente' : 'Nuevo tipo de cliente'}</DialogTitle>
-          <DialogDescription>Ej: MENOR 1, MAYOR 2, CARPINTERO, PLOMERO…</DialogDescription>
+          <DialogTitle>
+            {list ? (list.isSpecial ? 'Editar precio Plus' : 'Editar tipo de cliente') : special ? 'Nuevo precio Plus' : 'Nuevo tipo de cliente'}
+          </DialogTitle>
+          <DialogDescription>
+            {special || list?.isSpecial ? 'Ej: PLUS, PLUS TEFLÓN JUAN PÉREZ…' : 'Ej: MENOR 1, MAYOR 2, CARPINTERO, PLOMERO…'}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
           <ErrorAlert message={error} />
@@ -122,6 +143,12 @@ function ListDialog({ list, lists, open, onClose }: { list: PriceList | null; li
             </Select>
           </Field>
           <Toggle value={isWholesale} onChange={setIsWholesale} label="Es mayorista" hint="Aplica la regla “al mayor solo paquetes cerrados” de cada producto" />
+          <Toggle
+            value={isSpecial}
+            onChange={setIsSpecial}
+            label="Precio Plus"
+            hint="Solo el Administrador lo asigna a clientes. No sale en la lista de precios general."
+          />
           {list && <Toggle value={isActive} onChange={setIsActive} label="Activo" />}
         </div>
         <DialogFooter>
@@ -263,6 +290,7 @@ export function PriceConfigPage() {
                       <td className="px-4 py-2.5 text-muted-foreground">{l.sortOrder}</td>
                       <td className="px-3 py-2.5 font-medium">
                         {l.name} {l.isWholesale && <Tag className="ml-1 border-sky-200 bg-sky-50 text-sky-700">mayorista</Tag>}
+                        {l.isSpecial && <Tag className="ml-1 border-amber-200 bg-amber-50 text-amber-700">plus</Tag>}
                       </td>
                       <td className="px-3 py-2.5 text-muted-foreground">{l.fallback?.name ?? '—'}</td>
                       <td className="px-3 py-2.5">
