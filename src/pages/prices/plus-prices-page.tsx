@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, PackagePlus, Pencil, Plus, Search, Star, X } from 'lucide-react';
+import { ChevronDown, Loader2, Pencil, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState, ErrorAlert, PageHeader, Tag } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -7,49 +7,44 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/use-debounce';
-import { usePriceConfig } from '@/hooks/use-price-config';
 import { api, getErrorMessage } from '@/lib/api';
 import { formatBs } from '@/lib/pricing';
-import type { Customer, Paginated, PlusList, PriceList, Product } from '@/types';
-import { ListDialog } from './price-config-page';
+import { cn } from '@/lib/utils';
+import type { Customer, Paginated, PlusGroup, PlusOverview } from '@/types';
 import { PriceEditorSheet } from './price-editor-sheet';
 
-/** Buscador corto (clientes o productos) que muestra resultados debajo */
+const KEY = ['prices', 'plus'];
+
+/** Buscador corto que muestra resultados debajo */
 function SearchAdd<T extends { id: string }>({
   placeholder,
-  queryKey,
-  fetcher,
+  term,
+  setTerm,
+  data,
+  loading = false,
   render,
   onPick,
-  exclude,
 }: {
   placeholder: string;
-  queryKey: string;
-  fetcher: (term: string) => Promise<T[]>;
+  term: string;
+  setTerm: (v: string) => void;
+  data: T[];
+  loading?: boolean;
   render: (item: T) => React.ReactNode;
   onPick: (item: T) => void;
-  exclude?: Set<string>;
 }) {
-  const [term, setTerm] = useState('');
-  const debounced = useDebounce(term, 250);
-  const { data, isFetching } = useQuery({
-    queryKey: ['plus-search', queryKey, debounced],
-    queryFn: () => fetcher(debounced),
-    enabled: debounced.trim().length > 0,
-  });
-  const items = (data ?? []).filter((x) => !exclude?.has(x.id));
   return (
     <div className="relative">
       <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
       <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder={placeholder} className="pl-8 uppercase" />
-      {debounced.trim() && (
+      {term.trim() && (
         <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-popover shadow-lg">
-          {isFetching && !data ? (
+          {loading ? (
             <p className="p-3 text-sm text-muted-foreground">Buscando…</p>
-          ) : items.length === 0 ? (
+          ) : data.length === 0 ? (
             <p className="p-3 text-sm text-muted-foreground">Sin resultados</p>
           ) : (
-            items.map((x) => (
+            data.map((x) => (
               <button
                 key={x.id}
                 type="button"
@@ -69,246 +64,307 @@ function SearchAdd<T extends { id: string }>({
   );
 }
 
-function PlusCard({
-  plus,
-  lists,
-  onEdit,
-  onEditProduct,
-}: {
-  plus: PlusList;
-  lists: PriceList[];
-  onEdit: () => void;
-  onEditProduct: (productId: string) => void;
-}) {
-  const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const fallback = lists.find((l) => l.id === plus.fallbackListId);
-
-  const assign = useMutation({
-    mutationFn: async ({ customerId, listId }: { customerId: string; listId: string }) =>
-      (await api.patch(`/customers/${customerId}`, { priceListId: listId })).data,
-    onSuccess: async () => {
-      setError(null);
-      await queryClient.invalidateQueries({ queryKey: ['prices', 'plus'] });
-      await queryClient.invalidateQueries({ queryKey: ['customers'] });
-    },
-    onError: (e) => setError(getErrorMessage(e)),
+function PeopleSection({ group, onAdd, onRemove, busy }: { group: PlusGroup; onAdd: (id: string) => void; onRemove: (id: string, name: string) => void; busy: boolean }) {
+  const [term, setTerm] = useState('');
+  const debounced = useDebounce(term, 250);
+  // Solo clientes MAYOR que aún no están aquí
+  const { data, isFetching } = useQuery({
+    queryKey: ['customers', 'plus-picker', debounced],
+    queryFn: async () =>
+      (
+        await api.get<Paginated<Customer>>('/customers', {
+          params: { search: debounced, status: 'active', wholesale: true, pageSize: 10 },
+        })
+      ).data.data,
+    enabled: debounced.trim().length > 0,
   });
-
-  // Agrupar precios por producto
-  const products = new Map<string, { code: string; name: string; rows: PlusList['prices'] }>();
-  for (const r of plus.prices) {
-    const g = products.get(r.productId) ?? { code: r.productCode, name: r.productName, rows: [] };
-    g.rows.push(r);
-    products.set(r.productId, g);
-  }
-  const memberIds = new Set(plus.customers.map((c) => c.id));
-
+  const members = new Set(group.customers.map((c) => c.id));
   return (
-    <Card className="gap-0 py-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b bg-amber-50/60 px-4 py-3">
-        <div>
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <Star className="size-4 fill-amber-400 text-amber-500" /> {plus.name}
-            {!plus.isActive && <Tag className="border-red-200 bg-red-50 text-red-700">inactivo</Tag>}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Lo que no tenga precio Plus se cobra como <b>{fallback?.name ?? 'NINGUNO (no se vende)'}</b>
-            {plus.isWholesale && ' · aplica la regla de paquete cerrado del mayor'}
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          <Pencil /> Editar
-        </Button>
-      </div>
-      <ErrorAlert message={error} />
-      <div className="grid gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] md:divide-x">
-        {/* Clientes */}
-        <section className="grid content-start gap-3 p-4">
-          <h3 className="text-sm font-semibold">Clientes ({plus.customers.length})</h3>
-          <SearchAdd<Customer>
-            placeholder="Agregar cliente (nombre, CI, celular)…"
-            queryKey="customers"
-            exclude={memberIds}
-            fetcher={async (term) =>
-              (await api.get<Paginated<Customer>>('/customers', { params: { search: term, status: 'active', pageSize: 8 } })).data.data
-            }
-            render={(c) => (
-              <span className="flex items-center justify-between gap-2">
-                <span>
-                  <b>{c.name}</b>
-                  <span className="block text-xs text-muted-foreground">{c.documentNumber ?? 'Sin CI/NIT'}</span>
-                </span>
-                <Tag className="border-sky-200 bg-sky-50 text-sky-700">{c.priceList.name}</Tag>
-              </span>
-            )}
-            onPick={(c) => {
-              if (
-                c.priceList.isSpecial &&
-                !window.confirm(`${c.name} ya tiene ${c.priceList.name}. ¿Cambiarlo a ${plus.name}?`)
-              )
-                return;
-              assign.mutate({ customerId: c.id, listId: plus.id });
-            }}
-          />
-          {plus.customers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Ningún cliente tiene este precio todavía.</p>
-          ) : (
-            <ul className="divide-y rounded-lg border text-sm">
-              {plus.customers.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                  <span>
-                    <b>{c.name}</b>
-                    <span className="block text-xs text-muted-foreground">
-                      {c.documentNumber ?? 'Sin CI/NIT'}
-                      {c.phone ? ` · ${c.phone}` : ''}
-                    </span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Quitar"
-                    title={fallback ? `Quitar (vuelve a ${fallback.name})` : 'Quitar'}
-                    disabled={!fallback || assign.isPending}
-                    onClick={() =>
-                      fallback &&
-                      window.confirm(`¿Quitar el precio Plus a ${c.name}? Vuelve a ${fallback.name}.`) &&
-                      assign.mutate({ customerId: c.id, listId: fallback.id })
-                    }
-                  >
-                    {assign.isPending ? <Loader2 className="animate-spin" /> : <X />}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {/* Productos */}
-        <section className="grid content-start gap-3 p-4">
-          <h3 className="text-sm font-semibold">Productos con precio Plus ({products.size})</h3>
-          <SearchAdd<Product>
-            placeholder="Agregar producto (código o nombre)…"
-            queryKey="products"
-            exclude={new Set(products.keys())}
-            fetcher={async (term) =>
-              (await api.get<Paginated<Product>>('/products', { params: { search: term, status: 'active', pageSize: 8 } })).data.data
-            }
-            render={(p) => (
+    <section className="grid content-start gap-3 p-4">
+      <h3 className="text-sm font-semibold">Personas ({group.customers.length})</h3>
+      <SearchAdd<Customer>
+        placeholder="Agregar cliente mayorista…"
+        term={term}
+        setTerm={setTerm}
+        data={(data ?? []).filter((c) => !members.has(c.id))}
+        loading={isFetching && !data}
+        render={(c) => (
+          <span className="flex items-center justify-between gap-2">
+            <span>
+              <b>{c.name}</b>
+              <span className="block text-xs text-muted-foreground">{c.documentNumber ?? 'Sin CI/NIT'}</span>
+            </span>
+            <Tag className="border-violet-200 bg-violet-50 text-violet-700">{c.priceList.name}</Tag>
+          </span>
+        )}
+        onPick={(c) => onAdd(c.id)}
+      />
+      {group.customers.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nadie todavía.</p>
+      ) : (
+        <ul className="divide-y rounded-lg border text-sm">
+          {group.customers.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2">
               <span>
-                <span className="font-mono text-xs text-muted-foreground">{p.code}</span> <b>{p.name}</b>
+                <b>{c.name}</b>
+                <span className="block text-xs text-muted-foreground">
+                  {c.priceList.name}
+                  {c.documentNumber ? ` · ${c.documentNumber}` : ''}
+                  {c.phone ? ` · ${c.phone}` : ''}
+                </span>
               </span>
-            )}
-            onPick={(p) => onEditProduct(p.id)}
-          />
-          {products.size === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Sin productos. Agrega uno y llena la columna <b>{plus.name}</b> (por ejemplo solo la CAJA).
-            </p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-1.5 font-medium">Producto</th>
-                  <th className="py-1.5 font-medium">Presentación</th>
-                  <th className="py-1.5 font-medium">Zona</th>
-                  <th className="py-1.5 text-right font-medium">Precio</th>
-                  <th className="w-8" />
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {[...products.entries()].map(([id, g]) =>
-                  g.rows.map((r, i) => (
-                    <tr key={`${id}-${i}`}>
-                      <td className="py-1.5 pr-2">
-                        {i === 0 && (
-                          <>
-                            <b>{g.name}</b>
-                            <span className="block font-mono text-xs text-muted-foreground">{g.code}</span>
-                          </>
-                        )}
-                      </td>
-                      <td className="py-1.5">{r.presentation}</td>
-                      <td className="py-1.5">{r.zone}</td>
-                      <td className="py-1.5 text-right font-semibold tabular-nums">
-                        {r.mode === 'FIXED' ? formatBs(r.amount) : 'calculado'}
-                      </td>
-                      <td className="py-1.5 text-right">
-                        {i === 0 && (
-                          <Button variant="ghost" size="icon-sm" aria-label="Editar precios" onClick={() => onEditProduct(id)}>
-                            <Pencil />
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  )),
-                )}
-              </tbody>
-            </table>
-          )}
-        </section>
-      </div>
-    </Card>
+              <Button variant="ghost" size="icon-sm" aria-label="Quitar" disabled={busy} onClick={() => onRemove(c.id, c.name)}>
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Solo busca entre los productos que tienen precio Plus */
+function ProductSearch({
+  options,
+  priceText,
+  onPick,
+}: {
+  options: PlusOverview['products'];
+  priceText: (id: string) => string | undefined;
+  onPick: (productId: string) => void;
+}) {
+  const [term, setTerm] = useState('');
+  const t = term.trim().toUpperCase();
+  return (
+    <SearchAdd
+      placeholder="Agregar producto con precio Plus…"
+      term={term}
+      setTerm={setTerm}
+      data={options.filter((p) => p.name.includes(t) || p.code.includes(t))}
+      render={(p) => (
+        <span>
+          <b>{p.name}</b> <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
+          <span className="block text-xs text-muted-foreground">{priceText(p.id)}</span>
+        </span>
+      )}
+      onPick={(p) => onPick(p.id)}
+    />
   );
 }
 
 export function PlusPricesPage() {
-  const { data: config } = usePriceConfig();
+  const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
-    queryKey: ['prices', 'plus'],
-    queryFn: async () => (await api.get<PlusList[]>('/prices/plus')).data,
+    queryKey: KEY,
+    queryFn: async () => (await api.get<PlusOverview>('/prices/plus')).data,
   });
-  const [dialog, setDialog] = useState<{ open: boolean; list: PriceList | null }>({ open: false, list: null });
-  const [editing, setEditing] = useState<{ productId: string; listId: string } | null>(null);
-  const lists = config?.lists ?? [];
+  const [error, setError] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (fn: () => Promise<unknown>) => fn(),
+    onSuccess: async () => {
+      setError(null);
+      await queryClient.invalidateQueries({ queryKey: KEY });
+      await queryClient.invalidateQueries({ queryKey: ['customers'] });
+    },
+    onError: (e) => setError(getErrorMessage(e)),
+  });
+  const run = (fn: () => Promise<unknown>) => mutation.mutate(fn);
+
+  const main = data?.groups.find((g) => g.isMain);
+  const states = data?.groups.filter((g) => !g.isMain) ?? [];
+  const plusProducts = data?.products ?? [];
+  const priceText = (productId: string) =>
+    plusProducts
+      .find((p) => p.id === productId)
+      ?.prices.map((x) => `${x.presentation} ${x.derived ? 'calculado' : formatBs(x.amount)}`)
+      .join(' · ');
+
+  const addPerson = (g: PlusGroup) => (customerId: string) =>
+    run(() => api.post(`/prices/plus/groups/${g.id}/customers`, { customerId }));
+  const removePerson = (g: PlusGroup) => (customerId: string, name: string) =>
+    window.confirm(`¿Quitar a ${name} de ${g.name}?`) &&
+    run(() => api.delete(`/prices/plus/groups/${g.id}/customers/${customerId}`));
 
   return (
     <>
       <PageHeader
         title="Precios Plus"
-        description="Precios especiales solo para ciertos clientes. Lo que no tenga precio Plus se cobra con su tipo de cliente normal (ej. MAYOR 1)."
-        actions={
-          <Button onClick={() => setDialog({ open: true, list: null })}>
-            <Plus /> Nuevo precio Plus
-          </Button>
-        }
+        description="El precio Plus de cada producto se pone en su matriz (columna PLUS) y es igual en todas las sucursales. Aquí decides quién lo recibe. Solo clientes MAYOR."
       />
-      <p className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <PackagePlus className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Usa un <b>PLUS</b> general para un grupo de clientes, o uno por cliente (ej. <b>PLUS TEFLÓN JUAN</b>) con el precio de un solo
-          producto. Pon el precio Plus solo en la <b>CAJA</b> si debe llevar caja cerrada. Solo el Administrador asigna estos precios.
-        </span>
-      </p>
-      {isLoading || !data ? (
+      <ErrorAlert message={error} />
+      {isLoading || !data || !main ? (
         <Skeleton className="h-64" />
-      ) : data.length === 0 ? (
-        <EmptyState title="Sin precios Plus" description="Crea uno con “Nuevo precio Plus”." />
       ) : (
         <div className="grid gap-4">
-          {data.map((p) => (
-            <PlusCard
-              key={p.id}
-              plus={p}
-              lists={lists}
-              onEdit={() => setDialog({ open: true, list: lists.find((l) => l.id === p.id) ?? p })}
-              onEditProduct={(productId) => setEditing({ productId, listId: p.id })}
-            />
-          ))}
+          {/* PLUS principal */}
+          <Card className="gap-0 py-0">
+            <div className="rounded-t-xl border-b bg-amber-50/70 px-4 py-3">
+              <p className="flex items-center gap-2 text-lg font-semibold">
+                <Star className="size-4 fill-amber-400 text-amber-500" /> {main.name}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Todos los productos con precio Plus. Las personas de aquí reciben el precio Plus en <b>todos</b> ellos.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:divide-x">
+              <section className="grid content-start gap-3 p-4">
+                <h3 className="text-sm font-semibold">Productos con precio Plus ({plusProducts.length})</h3>
+                {plusProducts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Ninguno. Abre un producto en <b>Lista de precios</b> y llena su columna <b>PLUS</b>.
+                  </p>
+                ) : (
+                  <ul className="divide-y rounded-lg border text-sm">
+                    {plusProducts.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span>
+                          <b>{p.name}</b> <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
+                          <span className="block text-xs text-muted-foreground">{priceText(p.id)}</span>
+                        </span>
+                        <span className="flex shrink-0 gap-1">
+                          <Button variant="ghost" size="icon-sm" aria-label="Editar precio" onClick={() => setEditing(p.id)}>
+                            <Pencil />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Quitar del Plus"
+                            title="Quitar del Plus (borra su precio Plus)"
+                            disabled={mutation.isPending}
+                            onClick={() =>
+                              window.confirm(
+                                `¿Quitar ${p.name} del Plus?\nSe borra su precio Plus y sale de todos los estados.`,
+                              ) && run(() => api.delete(`/prices/plus/products/${p.id}`))
+                            }
+                          >
+                            <Trash2 className="text-red-600" />
+                          </Button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <PeopleSection group={main} onAdd={addPerson(main)} onRemove={removePerson(main)} busy={mutation.isPending} />
+            </div>
+          </Card>
+
+          {/* Estados */}
+          <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
+            <div>
+              <h2 className="text-lg font-semibold">Estados</h2>
+              <p className="text-sm text-muted-foreground">
+                Grupos con algunos productos Plus y sus personas. Un producto o una persona puede estar en varios estados.
+              </p>
+            </div>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newName.trim()) return;
+                run(async () => {
+                  const { data: g } = await api.post<{ id: string }>('/prices/plus/groups', { name: newName.trim().toUpperCase() });
+                  setNewName('');
+                  setOpenId(g.id);
+                });
+              }}
+            >
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ej: PLUS CINTAS" className="w-56 uppercase" maxLength={60} />
+              <Button type="submit" disabled={mutation.isPending || !newName.trim()}>
+                {mutation.isPending ? <Loader2 className="animate-spin" /> : <Plus />} Crear estado
+              </Button>
+            </form>
+          </div>
+
+          {states.length === 0 ? (
+            <EmptyState title="Sin estados" description="Crea uno, por ejemplo PLUS TEFLÓN, y agrega sus productos y personas." />
+          ) : (
+            states.map((g) => {
+              const open = openId === g.id;
+              const inGroup = new Set(g.products.map((p) => p.id));
+              return (
+                <Card key={g.id} className="gap-0 py-0">
+                  <div className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-3', open && 'border-b')}>
+                    <button type="button" className="flex flex-1 items-center gap-2 text-left" onClick={() => setOpenId(open ? null : g.id)}>
+                      <ChevronDown className={cn('size-4 transition', !open && '-rotate-90')} />
+                      <span className="font-semibold">{g.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {g.products.length} producto(s) · {g.customers.length} persona(s)
+                      </span>
+                    </button>
+                    <span className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Renombrar"
+                        onClick={() => {
+                          const name = window.prompt('Nuevo nombre del estado', g.name)?.trim().toUpperCase();
+                          if (name && name !== g.name) run(() => api.patch(`/prices/plus/groups/${g.id}`, { name }));
+                        }}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Eliminar estado"
+                        onClick={() =>
+                          window.confirm(`¿Eliminar el estado ${g.name}? Sus personas dejan de recibir esos precios Plus.`) &&
+                          run(() => api.delete(`/prices/plus/groups/${g.id}`))
+                        }
+                      >
+                        <Trash2 className="text-red-600" />
+                      </Button>
+                    </span>
+                  </div>
+                  {open && (
+                    <div className="grid md:grid-cols-2 md:divide-x">
+                      <section className="grid content-start gap-3 p-4">
+                        <h3 className="text-sm font-semibold">Productos ({g.products.length})</h3>
+                        <ProductSearch
+                          options={plusProducts.filter((p) => !inGroup.has(p.id))}
+                          priceText={priceText}
+                          onPick={(productId) => run(() => api.post(`/prices/plus/groups/${g.id}/products`, { productId }))}
+                        />
+                        {g.products.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">Sin productos.</p>
+                        ) : (
+                          <ul className="divide-y rounded-lg border text-sm">
+                            {g.products.map((p) => (
+                              <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                                <span>
+                                  <b>{p.name}</b> <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
+                                  <span className="block text-xs text-muted-foreground">{priceText(p.id)}</span>
+                                </span>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label="Quitar"
+                                  disabled={mutation.isPending}
+                                  onClick={() => run(() => api.delete(`/prices/plus/groups/${g.id}/products/${p.id}`))}
+                                >
+                                  <X />
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                      <PeopleSection group={g} onAdd={addPerson(g)} onRemove={removePerson(g)} busy={mutation.isPending} />
+                    </div>
+                  )}
+                </Card>
+              );
+            })
+          )}
         </div>
       )}
-      <ListDialog
-        list={dialog.list}
-        lists={lists}
-        open={dialog.open}
-        special
-        onClose={() => setDialog({ open: false, list: null })}
-      />
-      <PriceEditorSheet
-        productId={editing?.productId ?? null}
-        focusListId={editing?.listId}
-        onClose={() => setEditing(null)}
-      />
+      <PriceEditorSheet productId={editing} onClose={() => setEditing(null)} />
     </>
   );
 }

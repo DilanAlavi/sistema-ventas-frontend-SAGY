@@ -12,7 +12,7 @@ import {
   Trash2,
   Wallet,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useCurrentUser } from '@/auth/auth-context';
 import { CameraScanButton } from '@/components/barcode/camera-scanner';
 import { ErrorAlert, PageHeader, Tag } from '@/components/common';
@@ -33,11 +33,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useDebounce } from '@/hooks/use-debounce';
+import { usePriceConfig } from '@/hooks/use-price-config';
 import { api, getErrorMessage } from '@/lib/api';
 import { downloadFromApi } from '@/lib/download';
 import { formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
-import type { CatalogItem, CatalogResponse, Customer, Sale, SellingLocation } from '@/types';
+import type { CatalogItem, CatalogResponse, Customer, EffectivePresentation, Sale, SellingLocation } from '@/types';
 import { CustomerPicker } from './customer-picker';
 
 interface Line {
@@ -50,10 +51,12 @@ interface Line {
 const toCents = (v: string | null | undefined) => (v ? Math.round(Number(v) * 100) : 0);
 const saleNumber = (n: number) => `VTA-${String(n).padStart(6, '0')}`;
 
+type PriceOf = (p: CatalogItem, x: EffectivePresentation) => EffectivePresentation['prices'][string] | null;
+
 /** Presentaciones que se pueden vender a este tipo de cliente */
-function allowedPresentations(p: CatalogItem, listId: string, isWholesale: boolean) {
+function allowedPresentations(p: CatalogItem, priceOf: PriceOf, isWholesale: boolean) {
   return p.presentations.filter((x) => {
-    if (!x.prices[listId]) return false;
+    if (!priceOf(p, x)) return false;
     if (isWholesale && p.wholesaleClosedOnly && p.minClosedUnits && (x.units ?? 0) < p.minClosedUnits) return false;
     return true;
   });
@@ -94,6 +97,26 @@ export function NewSalePage() {
   const listName = customer?.priceList.name ?? defaultList?.name ?? '';
   const isWholesale = customer?.priceList.isWholesale ?? false;
 
+  // Precio Plus: cliente MAYOR en un estado Plus que incluye el producto, y la
+  // presentación tiene precio Plus propio (ej. solo la caja cerrada)
+  const { data: priceConfig } = usePriceConfig();
+  const plusListId = priceConfig?.lists.find((l) => l.isSpecial && l.isActive)?.id ?? null;
+  const plusGroups = isWholesale ? (customer?.plusGroups ?? []) : [];
+  const plusAll = plusGroups.some((g) => g.group.isMain);
+  const plusKey = plusAll ? 'ALL' : plusGroups.flatMap((g) => g.group.products.map((x) => x.productId)).sort().join(',');
+  const priceOf = useCallback<PriceOf>(
+    (p, x) => {
+      if (plusListId && (plusKey === 'ALL' || plusKey.split(',').includes(p.id))) {
+        const plus = x.prices[plusListId];
+        if (plus && !plus.inherited) return plus;
+      }
+      return x.prices[listId] ?? null;
+    },
+    [listId, plusListId, plusKey],
+  );
+  const isPlusPrice = (p: CatalogItem, x: EffectivePresentation) =>
+    !!plusListId && priceOf(p, x) === x.prices[plusListId];
+
   const { data: results, isFetching } = useQuery({
     queryKey: ['sales', 'catalog', locationId, debounced],
     queryFn: async () =>
@@ -108,7 +131,7 @@ export function NewSalePage() {
     setLines((prev) => {
       let changed = false;
       const next = prev.map((l) => {
-        const allowed = allowedPresentations(l.product, listId, isWholesale);
+        const allowed = allowedPresentations(l.product, priceOf, isWholesale);
         if (allowed.some((a) => a.id === l.presentationId) || allowed.length === 0) return l;
         changed = true;
         return { ...l, presentationId: allowed[0].id };
@@ -116,12 +139,12 @@ export function NewSalePage() {
       if (changed) setNotice('Algunas presentaciones se cambiaron porque no aplican a este tipo de cliente.');
       return changed ? next : prev;
     });
-  }, [listId, isWholesale]);
+  }, [listId, priceOf, isWholesale]);
 
   const addProduct = (p: CatalogItem) => {
     setError(null);
     setNotice(null);
-    const allowed = allowedPresentations(p, listId, isWholesale);
+    const allowed = allowedPresentations(p, priceOf, isWholesale);
     if (allowed.length === 0) {
       setError(`${p.code} ${p.name}: no tiene precio para ${listName} en esta zona`);
       return;
@@ -166,11 +189,11 @@ export function NewSalePage() {
     () =>
       lines.map((l) => {
         const pres = l.product.presentations.find((x) => x.id === l.presentationId);
-        const price = pres?.prices[listId] ?? null;
+        const price = pres ? priceOf(l.product, pres) : null;
         const unitCents = toCents(price?.amount);
         return { ...l, pres, price, unitCents, subtotalCents: unitCents * l.quantity };
       }),
-    [lines, listId],
+    [lines, priceOf],
   );
   const totalCents = priced.reduce((s, l) => s + l.subtotalCents, 0);
   const paidCents = toCents(paid || '0');
@@ -285,7 +308,7 @@ export function NewSalePage() {
                     <p className="p-4 text-center text-sm text-muted-foreground">Sin resultados</p>
                   ) : (
                     results.items.map((p) => {
-                      const allowed = allowedPresentations(p, listId, isWholesale);
+                      const allowed = allowedPresentations(p, priceOf, isWholesale);
                       return (
                         <button
                           key={p.id}
@@ -299,7 +322,7 @@ export function NewSalePage() {
                             <span className="block truncate text-sm font-medium">{p.name}</span>
                             <span className="block truncate text-xs text-muted-foreground">
                               {allowed.length
-                                ? allowed.map((a) => `${a.name} ${a.prices[listId]?.amount}`).join(' · ')
+                                ? allowed.map((a) => `${a.name} ${priceOf(p, a)?.amount}${isPlusPrice(p, a) ? ' ★PLUS' : ''}`).join(' · ')
                                 : `Sin precio para ${listName}`}
                             </span>
                           </span>
@@ -345,7 +368,7 @@ export function NewSalePage() {
                         {/* Presentación: botones visibles; la elegida en celeste */}
                         <div className="flex flex-wrap gap-1.5">
                           {options.map((o) => {
-                            const ok = allowedPresentations(l.product, listId, isWholesale).some((a) => a.id === o.id);
+                            const ok = allowedPresentations(l.product, priceOf, isWholesale).some((a) => a.id === o.id);
                             const active = o.id === l.presentationId;
                             return (
                               <button
@@ -365,7 +388,12 @@ export function NewSalePage() {
                               >
                                 {o.name}
                                 {o.units && o.units > 1 ? ` (${o.units})` : ''}
-                                {ok && <span className={cn('ml-1', active ? 'text-sky-50' : 'text-muted-foreground')}>{o.prices[listId]?.amount}</span>}
+                                {ok && (
+                                  <span className={cn('ml-1', active ? 'text-sky-50' : 'text-muted-foreground')}>
+                                    {priceOf(l.product, o)?.amount}
+                                    {isPlusPrice(l.product, o) && ' ★'}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -406,15 +434,13 @@ export function NewSalePage() {
               <span className="text-sm text-muted-foreground">Precio</span>
               <Tag
                 className={cn(
-                  customer?.priceList.isSpecial
-                    ? 'border-amber-300 bg-amber-50 text-amber-700'
-                    : isWholesale
+                  isWholesale
                       ? 'border-violet-200 bg-violet-50 text-violet-700'
                       : 'border-sky-200 bg-sky-50 text-sky-700',
                 )}
               >
-                {customer?.priceList.isSpecial && '★ PLUS · '}
                 {listName}
+                {plusGroups.length > 0 && ' · ★ PLUS'}
               </Tag>
             </div>
             <div className="flex items-end justify-between border-b pb-4">

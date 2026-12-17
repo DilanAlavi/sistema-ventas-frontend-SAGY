@@ -67,7 +67,6 @@ export function ListDialog({
   const [name, setName] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
   const [isWholesale, setIsWholesale] = useState(false);
-  const [isSpecial, setIsSpecial] = useState(false);
   const [fallback, setFallback] = useState(NONE);
   const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +77,6 @@ export function ListDialog({
     setSortOrder(String(list?.sortOrder ?? lists.length + 1));
     const defaultFallback = special ? lists.find((l) => l.isWholesale && !l.isSpecial)?.id : undefined;
     setIsWholesale(list?.isWholesale ?? special);
-    setIsSpecial(list?.isSpecial ?? special);
     setFallback(list?.fallbackListId ?? defaultFallback ?? NONE);
     setIsActive(list?.isActive ?? true);
     setError(null);
@@ -90,7 +88,6 @@ export function ListDialog({
         name: name.trim().toUpperCase(),
         sortOrder: Number(sortOrder) || 0,
         isWholesale,
-        isSpecial,
         fallbackListId: fallback === NONE ? null : fallback,
         ...(list ? { isActive } : {}),
       };
@@ -143,12 +140,7 @@ export function ListDialog({
             </Select>
           </Field>
           <Toggle value={isWholesale} onChange={setIsWholesale} label="Es mayorista" hint="Aplica la regla “al mayor solo paquetes cerrados” de cada producto" />
-          <Toggle
-            value={isSpecial}
-            onChange={setIsSpecial}
-            label="Precio Plus"
-            hint="Solo el Administrador lo asigna a clientes. No sale en la lista de precios general."
-          />
+
           {list && <Toggle value={isActive} onChange={setIsActive} label="Activo" />}
         </div>
         <DialogFooter>

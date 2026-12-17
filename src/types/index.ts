@@ -449,6 +449,8 @@ export interface Customer {
   isActive: boolean;
   createdAt: string;
   priceList: { id: string; name: string; isWholesale: boolean; isSpecial: boolean };
+  /** Estados Plus del cliente */
+  plusGroups?: { group: { name: string; isMain: boolean; products: { productId: string }[] } }[];
 }
 
 export interface CatalogItem {
@@ -521,18 +523,31 @@ export type SalesListResponse = Paginated<Sale> & {
   };
 };
 
-export interface PlusPriceRow {
-  productId: string;
-  productCode: string;
-  productName: string;
-  presentation: string;
-  presentationOrder: number;
-  zone: string;
-  mode: PriceMode;
-  amount: number | null;
+export interface PlusCustomer {
+  id: string;
+  name: string;
+  documentNumber: string | null;
+  phone: string | null;
+  isActive: boolean;
+  priceList: { id: string; name: string };
 }
 
-export interface PlusList extends PriceList {
-  customers: { id: string; name: string; documentNumber: string | null; phone: string | null; isActive: boolean }[];
-  prices: PlusPriceRow[];
+export interface PlusGroup {
+  id: string;
+  name: string;
+  isMain: boolean;
+  customers: PlusCustomer[];
+  products: { id: string; code: string; name: string }[];
+}
+
+export interface PlusOverview {
+  plusListId: string | null;
+  products: {
+    id: string;
+    code: string;
+    name: string;
+    isActive: boolean;
+    prices: { presentation: string; sortOrder: number; amount: string | null; derived: boolean }[];
+  }[];
+  groups: PlusGroup[];
 }
