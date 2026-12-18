@@ -122,6 +122,118 @@ function PriceCellInput({
   );
 }
 
+interface EditTier {
+  id: string;
+  presentationId: string;
+  zoneId: string;
+  priceListId: string;
+  minUnits: string;
+  amount: string;
+}
+
+/** Precio por cantidad: desde N piezas del producto, una presentación cuesta menos */
+function TierEditor({
+  zoneId,
+  tiers,
+  setTiers,
+  presentations,
+  lists,
+}: {
+  zoneId: string;
+  tiers: EditTier[];
+  setTiers: (fn: (t: EditTier[]) => EditTier[]) => void;
+  presentations: { id: string; name: string; units: number | null }[];
+  lists: PriceList[];
+}) {
+  const rows = tiers.filter((t) => t.zoneId === zoneId);
+  const set = (id: string, patch: Partial<EditTier>) => setTiers((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  const selectCls = 'h-8 rounded-md border bg-background px-2 text-sm';
+  return (
+    <div className="mt-3 rounded-xl border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold">Precio por cantidad</p>
+          <p className="text-xs text-muted-foreground">
+            Si el cliente lleva desde N piezas de este producto (sumando todas sus presentaciones), esa presentación se cobra a
+            este precio.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!presentations.length || !lists.length}
+          onClick={() =>
+            setTiers((ts) => [
+              ...ts,
+              {
+                id: crypto.randomUUID(),
+                zoneId,
+                presentationId: presentations[presentations.length - 1].id,
+                priceListId: (lists.find((l) => !l.isWholesale) ?? lists[0]).id,
+                minUnits: '',
+                amount: '',
+              },
+            ])
+          }
+        >
+          <Plus /> Agregar
+        </Button>
+      </div>
+      {rows.length > 0 && (
+        <div className="mt-3 grid gap-2">
+          {rows.map((t) => {
+            const pres = presentations.find((p) => p.id === t.presentationId);
+            const n = Number(t.minUnits);
+            return (
+              <div key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <select className={selectCls} value={t.priceListId} onChange={(e) => set(t.id, { priceListId: e.target.value })}>
+                  {lists.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-muted-foreground">desde</span>
+                <Input
+                  className="h-8 w-20 text-right"
+                  inputMode="numeric"
+                  value={t.minUnits}
+                  placeholder="20"
+                  onChange={(e) => set(t.id, { minUnits: e.target.value.replace(/\D/g, '') })}
+                />
+                <span className="text-muted-foreground">pzas,</span>
+                <select className={selectCls} value={t.presentationId} onChange={(e) => set(t.id, { presentationId: e.target.value })}>
+                  {presentations.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-muted-foreground">a Bs</span>
+                <Input
+                  className="h-8 w-24 text-right"
+                  inputMode="decimal"
+                  value={t.amount}
+                  placeholder="0.00"
+                  onChange={(e) => set(t.id, { amount: e.target.value.replace(/[^\d.]/g, '') })}
+                />
+                {pres?.units && pres.units > 1 && n >= pres.units && (
+                  <span className="text-xs text-muted-foreground">
+                    = {Number.isInteger(n / pres.units) ? n / pres.units : (n / pres.units).toFixed(1)} {pres.name}
+                  </span>
+                )}
+                <Button variant="ghost" size="icon-sm" aria-label="Quitar" onClick={() => setTiers((ts) => ts.filter((x) => x.id !== t.id))}>
+                  <Trash2 className="text-destructive" />
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PriceEditorSheet({ productId, onClose }: { productId: string | null; onClose: () => void }) {
   const queryClient = useQueryClient();
   const showSuccess = useSuccessDialog();
@@ -131,6 +243,7 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
   const [closedOnly, setClosedOnly] = useState(false);
   const [zoneTab, setZoneTab] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [tiers, setTiers] = useState<EditTier[]>([]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['prices', 'product', productId],
@@ -159,6 +272,16 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
             : { mode: 'DERIVED', source: r.sourcePresentationId! },
         ]),
       ),
+    );
+    setTiers(
+      (data.tiers ?? []).map((t) => ({
+        id: crypto.randomUUID(),
+        presentationId: t.presentationId,
+        zoneId: t.zoneId,
+        priceListId: t.priceListId,
+        minUnits: String(t.minUnits),
+        amount: Number(t.amount).toString(),
+      })),
     );
     setSaleMultiple(data.product.saleMultiple);
     setClosedOnly(data.product.wholesaleClosedOnly);
@@ -200,6 +323,7 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
 
   const removePresentation = (id: string) => {
     setPresentations((p) => p.filter((x) => x.id !== id));
+    setTiers((ts) => ts.filter((t) => t.presentationId !== id));
     setCells((prev) => {
       const next = new Map(prev);
       for (const [k, c] of prev) {
@@ -209,7 +333,11 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
     });
   };
 
-  const copyZone = (fromZoneId: string, toZoneId: string) =>
+  const copyZone = (fromZoneId: string, toZoneId: string) => {
+    setTiers((ts) => [
+      ...ts.filter((t) => t.zoneId !== toZoneId),
+      ...ts.filter((t) => t.zoneId === fromZoneId).map((t) => ({ ...t, id: crypto.randomUUID(), zoneId: toZoneId })),
+    ]);
     setCells((prev) => {
       const next = new Map(prev);
       for (const k of [...next.keys()]) if (k.split('|')[1] === toZoneId) next.delete(k);
@@ -219,6 +347,7 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
       }
       return next;
     });
+  };
 
   const mutation = useMutation({
     mutationFn: async () =>
@@ -239,6 +368,13 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
               ? { presentationId, zoneId, priceListId, mode: 'FIXED', amount: Number(c.amount) }
               : { presentationId, zoneId, priceListId, mode: 'DERIVED', sourcePresentationId: c.source };
           }),
+          tiers: tiers.map((t) => ({
+            presentationId: t.presentationId,
+            zoneId: t.zoneId,
+            priceListId: t.priceListId,
+            minUnits: Number(t.minUnits),
+            amount: Number(t.amount),
+          })),
         })
       ).data,
     onSuccess: async (saved) => {
@@ -254,6 +390,14 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
 
   const submit = () => {
     setError(null);
+    for (const t of tiers) {
+      if (!/^\d+$/.test(t.minUnits) || Number(t.minUnits) < 2)
+        return setError('Precio por cantidad: la cantidad mínima debe ser 2 piezas o más');
+      if (!/^\d+(\.\d{1,2})?$/.test(t.amount))
+        return setError(`Precio por cantidad no válido: "${t.amount}" (usa máximo 2 decimales)`);
+      if (!cells.has(cellKey(t.presentationId, t.zoneId, t.priceListId)))
+        return setError('Precio por cantidad: pon primero el precio normal de esa presentación y tipo de cliente');
+    }
     for (const [, c] of cells) {
       if (c.mode === 'FIXED' && (!/^\d+(\.\d{1,2})?$/.test(c.amount) || Number.isNaN(Number(c.amount)))) {
         return setError(`Precio no válido: "${c.amount}" (usa máximo 2 decimales)`);
@@ -532,6 +676,13 @@ export function PriceEditorSheet({ productId, onClose }: { productId: string | n
                             </tbody>
                           </table>
                         </div>
+                        <TierEditor
+                          zoneId={z.id}
+                          tiers={tiers}
+                          setTiers={setTiers}
+                          presentations={sorted.map((p) => ({ id: p.id, name: p.name, units: unitsOf(p, pack) }))}
+                          lists={lists.filter((l) => !l.isSpecial)}
+                        />
                       </TabsContent>
                     ))}
                   </Tabs>

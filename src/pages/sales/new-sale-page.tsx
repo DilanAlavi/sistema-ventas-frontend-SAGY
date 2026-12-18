@@ -185,16 +185,26 @@ export function NewSalePage() {
   const update = (key: string, patch: Partial<Line>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
-  const priced = useMemo(
-    () =>
-      lines.map((l) => {
-        const pres = l.product.presentations.find((x) => x.id === l.presentationId);
-        const price = pres ? priceOf(l.product, pres) : null;
-        const unitCents = toCents(price?.amount);
-        return { ...l, pres, price, unitCents, subtotalCents: unitCents * l.quantity };
-      }),
-    [lines, priceOf],
-  );
+  const priced = useMemo(() => {
+    // Piezas de cada producto en la venta (para el precio por cantidad)
+    const units = new Map<string, number>();
+    for (const l of lines) {
+      const pres = l.product.presentations.find((x) => x.id === l.presentationId);
+      units.set(l.product.id, (units.get(l.product.id) ?? 0) + (pres?.units ?? 0) * l.quantity);
+    }
+    return lines.map((l) => {
+      const pres = l.product.presentations.find((x) => x.id === l.presentationId);
+      const price = pres ? priceOf(l.product, pres) : null;
+      // No se combina con el precio Plus
+      const tier =
+        pres && price && !isPlusPrice(l.product, pres)
+          ? (pres.tiers?.[listId] ?? []).filter((t) => t.minUnits <= (units.get(l.product.id) ?? 0)).at(-1)
+          : undefined;
+      const unitCents = toCents(tier?.amount ?? price?.amount);
+      return { ...l, pres, price, tier, unitCents, subtotalCents: unitCents * l.quantity };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, priceOf, listId]);
   const totalCents = priced.reduce((s, l) => s + l.subtotalCents, 0);
   const paidCents = toCents(paid || '0');
   const changeCents = paidCents - totalCents;
@@ -415,7 +425,13 @@ export function NewSalePage() {
                           </Button>
                         </div>
                         <div className="text-right">
-                          <p className="text-xs text-muted-foreground">{l.price ? `${l.quantity} × ${l.price.amount}` : 'sin precio'}</p>
+                          <p className="text-xs text-muted-foreground">{l.price ? `${l.quantity} × ${(l.unitCents / 100).toFixed(2)}` : 'sin precio'}
+                            {l.tier && (
+                              <span className="ml-1 text-emerald-700" title={`Antes ${l.price?.amount}`}>
+                                · por cantidad (desde {l.tier.minUnits} pzas)
+                              </span>
+                            )}
+                          </p>
                           <p className="text-lg font-semibold tabular-nums">{(l.subtotalCents / 100).toFixed(2)}</p>
                         </div>
                       </div>

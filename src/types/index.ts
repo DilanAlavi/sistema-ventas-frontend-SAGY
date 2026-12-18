@@ -367,6 +367,16 @@ export interface EffectivePresentation {
   units: number | null;
   costPrice?: string | null;
   prices: Record<string, EffectiveCell | null>;
+  /** Solo en la caja: precios por cantidad de cada tipo de cliente */
+  tiers?: Record<string, { minUnits: number; amount: string }[]>;
+}
+
+export interface PriceTierRow {
+  presentationId: string;
+  zoneId: string;
+  priceListId: string;
+  minUnits: number;
+  amount: string;
 }
 
 export interface PricedProduct {
@@ -428,6 +438,7 @@ export interface ProductPriceDetail {
   lists: PriceList[];
   zones: PriceZone[];
   history: PriceHistoryEntry[];
+  tiers: PriceTierRow[];
 }
 
 export interface PriceImportReport {
