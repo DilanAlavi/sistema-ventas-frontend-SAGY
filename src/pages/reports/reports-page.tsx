@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Ban, FileDown, FileSpreadsheet, HandCoins, Loader2, Receipt, TicketPercent, TrendingUp, Undo2, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, ErrorAlert, PageHeader } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -215,11 +216,19 @@ function Summary({ s }: { s: SalesReport['summary'] }) {
 export function ReportsPage() {
   const user = useCurrentUser();
   const isAdmin = user.role === 'ADMIN';
-  const [preset, setPreset] = useState<Preset>('today');
-  const [custom, setCustom] = useState(() => presetRange('month'));
-  const [locationId, setLocationId] = useState(ALL);
+  // Filtros iniciales desde la dirección (enlaces del Inicio)
+  const [url] = useSearchParams();
+  const [linked] = useState(() => {
+    const from = url.get('desde');
+    const to = url.get('hasta');
+    return from && to ? { from, to } : null;
+  });
+  const linkedToday = linked?.from === today() && linked.to === today();
+  const [preset, setPreset] = useState<Preset>(linked && !linkedToday ? 'custom' : 'today');
+  const [custom, setCustom] = useState(() => linked ?? presetRange('month'));
+  const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
   const [sellerId, setSellerId] = useState(ALL);
-  const [section, setSection] = useState('summary');
+  const [section, setSection] = useState(url.get('seccion') ?? 'summary');
 
   const { data: filters } = useQuery({
     queryKey: ['reports', 'filters'],

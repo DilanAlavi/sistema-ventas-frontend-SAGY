@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowRight, PackageCheck, Search, Send } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, PageHeader, Pagination } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -37,9 +38,11 @@ type Box = 'incoming' | 'outgoing' | 'all';
 export function TransfersPage() {
   const user = useCurrentUser();
   const isAdmin = user.role === 'ADMIN';
+  // Filtros iniciales desde la dirección (enlaces del Inicio)
+  const [url] = useSearchParams();
   const [box, setBox] = useState<Box>('incoming');
   const [status, setStatus] = useState(ALL);
-  const [locationId, setLocationId] = useState(ALL);
+  const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [newOpen, setNewOpen] = useState(false);

@@ -102,18 +102,47 @@ export interface UserActivity {
   logs: AuditLog[];
 }
 
-export type DashboardSummary =
-  | { scope: 'self'; mySessionsToday: number }
-  | {
-      scope: 'all' | 'location';
-      activeUsers: number;
-      inactiveUsers: number;
-      usersByRole: Partial<Record<Role, number>>;
-      locations: number;
-      loginsToday: number;
-      failedLoginsToday: number;
-      openSessions: number;
-    };
+/** Un día anterior: lo vendido hasta esta misma hora y en todo el día */
+export interface DashboardPrevious {
+  date: string;
+  soFar: string;
+  net: string;
+}
+
+export interface DashboardTop {
+  id: string;
+  code: string;
+  name: string;
+  units: number;
+  net: string;
+}
+
+/** Panel de inicio: cada rol recibe solo sus partes */
+export interface Dashboard {
+  scope: 'company' | 'location' | 'seller' | 'inventory';
+  /** Hoy en Bolivia (YYYY-MM-DD) */
+  date: string;
+  locations?: { id: string; name: string }[];
+  sales?: {
+    today: { net: string; sales: number; averageTicket: string; returned: string };
+    yesterday?: DashboardPrevious;
+    lastWeek?: DashboardPrevious;
+    days?: ReportRow[];
+  };
+  top?: { today: DashboardTop[]; month?: DashboardTop[] };
+  cash?: {
+    id: string;
+    number: number;
+    openedAt: string;
+    user: { firstName: string; lastName: string };
+    location: { id: string; name: string };
+  }[];
+  receivable?: { total: string; customers: number; overdue: string; overdueCustomers: number };
+  payable?: { total: string; purchases: number; suppliers: number };
+  quotes?: { valid: number; validTotal: string; from: string; created: number; converted: number };
+  transfers?: { pending: number; oldest: string | null };
+  team?: { active: number; online: number; failedLogins: number };
+}
 
 // ─────────────────────────────── Productos ───────────────────────────────
 

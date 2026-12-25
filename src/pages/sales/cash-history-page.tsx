@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Eye, FileDown, X } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, ErrorAlert, PageHeader, Pagination } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -27,12 +28,15 @@ const PAGE_SIZE = 20;
 export function CashHistoryPage() {
   const user = useCurrentUser();
   const isAdmin = user.role === 'ADMIN';
+  // Filtros iniciales desde la dirección (enlaces del Inicio)
+  const [url] = useSearchParams();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [locationId, setLocationId] = useState(ALL);
+  const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
+  const [status, setStatus] = useState(url.get('estado') ?? ALL);
   const [userId, setUserId] = useState(ALL);
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(url.get('ver'));
 
   const { data: locations = [] } = useQuery({
     queryKey: ['sales', 'locations'],
@@ -49,6 +53,7 @@ export function CashHistoryPage() {
     to: to ? dayEndIso(to) : undefined,
     locationId: isAdmin && locationId !== ALL ? locationId : undefined,
     userId: userId === ALL ? undefined : userId,
+    status: status === ALL ? undefined : status,
     page,
     pageSize: PAGE_SIZE,
   };
@@ -61,7 +66,7 @@ export function CashHistoryPage() {
     set(v);
     setPage(1);
   };
-  const filtered = !!from || !!to || locationId !== ALL || userId !== ALL;
+  const filtered = !!from || !!to || locationId !== ALL || userId !== ALL || status !== ALL;
 
   return (
     <>
@@ -101,6 +106,16 @@ export function CashHistoryPage() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={status} onValueChange={reset(setStatus)}>
+            <SelectTrigger className="w-full lg:w-40" aria-label="Estado">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todas</SelectItem>
+              <SelectItem value="OPEN">Abiertas</SelectItem>
+              <SelectItem value="CLOSED">Cerradas</SelectItem>
+            </SelectContent>
+          </Select>
           {filtered && (
             <Button
               variant="ghost"
@@ -109,6 +124,7 @@ export function CashHistoryPage() {
                 setTo('');
                 setLocationId(ALL);
                 setUserId(ALL);
+                setStatus(ALL);
                 setPage(1);
               }}
             >

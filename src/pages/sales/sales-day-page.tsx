@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Eye, FileDown, Loader2, Receipt, Search, Settings2, TrendingUp, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, ErrorAlert, Field, PageHeader, Pagination, Tag } from '@/components/common';
 import { useSuccessDialog } from '@/components/feedback/success-dialog';
@@ -278,8 +279,10 @@ function SaleDetailDialog({
 export function SalesDayPage() {
   const user = useCurrentUser();
   const isAdmin = user.role === 'ADMIN';
-  const [date, setDate] = useState(todayBolivia());
-  const [locationId, setLocationId] = useState(ALL);
+  // Filtros iniciales desde la dirección (enlaces del Inicio)
+  const [url] = useSearchParams();
+  const [date, setDate] = useState(url.get('fecha') ?? todayBolivia());
+  const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
   const [status, setStatus] = useState(ALL);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);

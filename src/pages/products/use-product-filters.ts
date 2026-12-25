@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDebounce } from '@/hooks/use-debounce';
 
 export const ALL = 'all';
 
 /** Filtros compartidos por Productos y Empaques */
 export function useProductFilters(defaultStatus = ALL) {
-  const [search, setSearch] = useState('');
+  // ?buscar=… viene de los productos más vendidos del Inicio
+  const [url] = useSearchParams();
+  const [search, setSearch] = useState(url.get('buscar') ?? '');
   const [brandId, setBrandId] = useState(ALL);
   const [categoryId, setCategoryId] = useState(ALL);
   const [packaging, setPackaging] = useState(ALL);

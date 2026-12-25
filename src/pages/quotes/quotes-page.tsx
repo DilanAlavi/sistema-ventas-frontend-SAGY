@@ -25,10 +25,10 @@ export function QuotesPage() {
   const isAdmin = user.role === 'ADMIN';
   const [url, setUrl] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState(ALL);
-  const [locationId, setLocationId] = useState(ALL);
-  const [userId, setUserId] = useState(ALL);
-  const [from, setFrom] = useState('');
+  const [status, setStatus] = useState(url.get('estado') ?? ALL);
+  const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
+  const [userId, setUserId] = useState(url.get('vendedor') ?? ALL);
+  const [from, setFrom] = useState(url.get('desde') ?? '');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const debounced = useDebounce(search);

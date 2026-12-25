@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, HandCoins, Search, Users } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorAlert, PageHeader, Pagination, Tag } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -25,9 +26,11 @@ const ALL = 'all';
 
 /** Clientes que deben: saldo, vencido, atraso y último pago */
 export function ReceivablesPage() {
+  // Filtros iniciales desde la dirección (enlaces del Inicio)
+  const [url] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [locationId, setLocationId] = useState(ALL);
-  const [overdue, setOverdue] = useState(false);
+  const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
+  const [overdue, setOverdue] = useState(url.get('vencidas') === '1');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const debounced = useDebounce(search);
