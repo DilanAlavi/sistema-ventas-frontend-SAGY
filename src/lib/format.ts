@@ -80,6 +80,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   STOCK_ADJUSTMENT: 'Ajustó stock',
   STOCK_MINIMUM_UPDATED: 'Cambió un stock mínimo',
   INVENTORY_EXPORTED: 'Exportó inventario (Excel)',
+  REPORT_EXPORTED: 'Exportó reporte de ventas',
   TRANSFER_SENT: 'Envió mercadería',
   TRANSFER_RECEIVED: 'Recibió un envío',
   TRANSFER_REJECTED: 'Rechazó un envío',

@@ -706,3 +706,44 @@ export interface PlusOverview {
   }[];
   groups: PlusGroup[];
 }
+
+// ───────────── Reportes ─────────────
+
+export interface ReportRow {
+  key: string;
+  name: string;
+  sales: number;
+  sold: string;
+  returned: string;
+  /** Vendido menos devuelto */
+  net: string;
+}
+
+export interface ReportItemRow {
+  name: string;
+  units: number;
+  net: string;
+}
+
+export interface SalesReport {
+  from: string;
+  to: string;
+  summary: {
+    net: string;
+    sold: string;
+    sales: number;
+    averageTicket: string;
+    cancelled: number;
+    cancelledTotal: string;
+    returns: number;
+    returned: string;
+    cash: string;
+    credit: string;
+  };
+  days: ReportRow[];
+  locations: ReportRow[];
+  sellers: ReportRow[];
+  types: ReportRow[];
+  categories: ReportItemRow[];
+  brands: ReportItemRow[];
+}

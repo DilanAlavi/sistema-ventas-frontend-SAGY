@@ -1,5 +1,6 @@
 import {
   CalendarCheck,
+  ChartColumn,
   History,
   Wallet,
   CirclePlus,
@@ -100,6 +101,7 @@ export const NAV: NavEntry[] = [
       { label: 'Clientes', to: '/ventas/clientes', icon: Contact },
     ],
   },
+  { label: 'Reportes', to: '/reportes', icon: ChartColumn, roles: ['ADMIN', 'BRANCH_ADMIN'] },
   {
     label: 'Precios',
     icon: BadgeDollarSign,
