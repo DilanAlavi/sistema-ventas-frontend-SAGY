@@ -18,6 +18,7 @@ import {
   ArrowLeftRight,
   ClipboardList,
   PackagePlus,
+  Trophy,
   Truck,
   Warehouse,
   Boxes,
@@ -115,7 +116,14 @@ export const NAV: NavEntry[] = [
       { label: 'Proveedores', to: '/compras/proveedores', icon: Contact, roles: ['ADMIN', 'INVENTORY'] },
     ],
   },
-  { label: 'Reportes', to: '/reportes', icon: ChartColumn, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+  {
+    label: 'Reportes',
+    icon: ChartColumn,
+    children: [
+      { label: 'Ventas', to: '/reportes', icon: ChartColumn, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+      { label: 'Más vendidos', to: '/reportes/productos', icon: Trophy, roles: ['ADMIN', 'BRANCH_ADMIN'] },
+    ],
+  },
   {
     label: 'Precios',
     icon: BadgeDollarSign,
@@ -136,9 +144,9 @@ export function visibleNav(role: Role): NavEntry[] {
   });
 }
 
-/** Opción del menú a la que pertenece la página (Nueva cotización está dentro de Cotizaciones) */
+/** Opción del menú a la que pertenece la página (Nueva cotización está dentro de Cotizaciones; un cliente, en Clientes; la ficha de un producto, en su reporte) */
 export const navPath = (pathname: string) =>
-  pathname === '/ventas/cotizaciones/nueva' ? '/ventas/cotizaciones' : pathname;
+  ['/ventas/cotizaciones', '/ventas/clientes', '/reportes/productos'].find((p) => pathname.startsWith(`${p}/`)) ?? pathname;
 
 /** Título de la sección actual (para la barra superior) */
 export function titleForPath(pathname: string): string {

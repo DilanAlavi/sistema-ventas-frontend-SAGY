@@ -724,6 +724,52 @@ export type ReceivablesResponse = Paginated<ReceivableRow> & {
 };
 
 /** Cuenta corriente de un cliente */
+/** Historial de un cliente: compras de la más reciente a la más antigua */
+export interface CustomerPurchases extends Paginated<{
+  id: string;
+  number: number;
+  createdAt: string;
+  status: Sale['status'];
+  total: string;
+  creditAmount: string;
+  returnedTotal: string;
+  location: { id: string; name: string };
+  seller: UserSummary;
+  _count: { items: number };
+}> {
+  summary: {
+    /** Comprado menos devuelto */
+    net: string;
+    bought: string;
+    returned: string;
+    purchases: number;
+    cancelled: number;
+    averageTicket: string;
+    firstPurchase: string | null;
+    lastPurchase: string | null;
+    daysSinceLast: number | null;
+    /** null: compró en un solo día */
+    everyDays: number | null;
+  };
+  locations: { id: string; name: string }[];
+}
+
+/** Lo que un cliente lleva en una sucursal */
+export interface CustomerLocationProducts {
+  id: string;
+  name: string;
+  products: {
+    id: string;
+    code: string;
+    name: string;
+    units: number;
+    net: string;
+    purchases: number;
+    lastPurchase: string;
+    daysSince: number;
+  }[];
+}
+
 export interface CustomerAccount {
   customer: {
     id: string;
@@ -830,6 +876,48 @@ export interface SalesReport {
   types: ReportRow[];
   categories: ReportItemRow[];
   brands: ReportItemRow[];
+}
+
+/** Piezas y monto ya sin devoluciones; `sales` = en cuántas ventas */
+export interface SoldFigures {
+  units: number;
+  net: string;
+  sales: number;
+}
+
+export interface ReportedProduct extends SoldFigures {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  brand: string;
+  /** Código, nombres y código de barras, para buscar */
+  search: string;
+  active: boolean;
+  stock: number;
+  lastSale: string | null;
+  daysSince: number | null;
+  byLocation: Record<string, SoldFigures>;
+}
+
+export type SoldAt = SoldFigures & { id: string; name: string };
+
+export interface ProductsReport {
+  from: string;
+  to: string;
+  customer: string | null;
+  totals: SoldFigures;
+  locations: SoldAt[];
+  products: ReportedProduct[];
+}
+
+export interface ProductDetailReport {
+  product: { id: string; code: string; name: string; active: boolean; category: string; brand: string; stock: number };
+  totals: SoldFigures;
+  months: (SoldFigures & { month: string })[];
+  locations: SoldAt[];
+  presentations: (SoldFigures & { name: string; pieces: number; quantity: number })[];
+  customers: SoldAt[];
 }
 
 // ───────────── Compras y proveedores ─────────────

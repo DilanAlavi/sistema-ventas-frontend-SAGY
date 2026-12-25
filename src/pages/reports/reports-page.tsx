@@ -1,12 +1,11 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { Ban, FileDown, FileSpreadsheet, HandCoins, Loader2, Receipt, TicketPercent, TrendingUp, Undo2, type LucideIcon } from 'lucide-react';
+import { Ban, FileDown, FileSpreadsheet, HandCoins, Loader2, Receipt, TicketPercent, TrendingUp, Undo2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, ErrorAlert, PageHeader } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,6 +16,10 @@ import { formatAmount, formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import type { ReportItemRow, ReportRow, SalesReport, UserSummary } from '@/types';
 import { DaysChart } from './days-chart';
+import { Kpi, Share } from './report-parts';
+import { TD, TH, percent, showPercent } from './report-table';
+import { periodRange, readPeriod } from './period';
+import { PeriodFilter } from './period-filter';
 
 const ALL = 'all';
 const SECTIONS = [
@@ -28,63 +31,11 @@ const SECTIONS = [
   { value: 'types', label: 'Tipo de cliente' },
 ];
 
-// ───────────── Fechas (hora de Bolivia) ─────────────
-
-const today = () => new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
-type Preset = 'today' | 'week' | 'month' | 'custom';
-const PRESETS: { value: Preset; label: string }[] = [
-  { value: 'today', label: 'Hoy' },
-  { value: 'week', label: 'Semana' },
-  { value: 'month', label: 'Mes' },
-  { value: 'custom', label: 'Rango' },
-];
-
-/** Semana: desde el lunes. Mes: desde el día 1. Hasta hoy */
-function presetRange(preset: Exclude<Preset, 'custom'>) {
-  const to = today();
-  if (preset === 'today') return { from: to, to };
-  if (preset === 'month') return { from: `${to.slice(0, 8)}01`, to };
-  const d = new Date(`${to}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return { from: d.toISOString().slice(0, 10), to };
-}
-
 const weekday = new Intl.DateTimeFormat('es-BO', { weekday: 'short', timeZone: 'UTC' });
 const dayName = (day: string) => `${weekday.format(new Date(`${day}T00:00:00Z`))} ${formatDay(day)}`;
 
 // ───────────── Piezas ─────────────
 
-const percent = (part: string, total: string) => (Number(total) > 0 ? (Number(part) / Number(total)) * 100 : 0);
-const showPercent = (v: number) => `${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1).replace('.', ',')} %`;
-
-function Kpi({ icon: Icon, color, label, value, detail }: { icon: LucideIcon; color: string; label: string; value: string; detail?: ReactNode }) {
-  return (
-    <Card className="flex-row items-start gap-3 p-4">
-      <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', color)}>
-        <Icon className="size-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="text-xl font-semibold">{value}</p>
-        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
-      </div>
-    </Card>
-  );
-}
-
-function Share({ value }: { value: number }) {
-  return (
-    <div className="flex items-center justify-end gap-2">
-      <div className="hidden h-2 w-24 overflow-hidden rounded-full bg-muted sm:block">
-        <div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
-      </div>
-      <span className="w-14 text-right tabular-nums">{showPercent(value)}</span>
-    </div>
-  );
-}
-
-const TH = 'px-3 py-2.5 text-right font-medium';
-const TD = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
 
 function GroupTable({ title, first, rows, summary, label = (n) => n }: {
   title: string;
@@ -218,14 +169,7 @@ export function ReportsPage() {
   const isAdmin = user.role === 'ADMIN';
   // Filtros iniciales desde la dirección (enlaces del Inicio)
   const [url] = useSearchParams();
-  const [linked] = useState(() => {
-    const from = url.get('desde');
-    const to = url.get('hasta');
-    return from && to ? { from, to } : null;
-  });
-  const linkedToday = linked?.from === today() && linked.to === today();
-  const [preset, setPreset] = useState<Preset>(linked && !linkedToday ? 'custom' : 'today');
-  const [custom, setCustom] = useState(() => linked ?? presetRange('month'));
+  const [period, setPeriod] = useState(() => readPeriod(url, 'today'));
   const [locationId, setLocationId] = useState(url.get('sede') ?? ALL);
   const [sellerId, setSellerId] = useState(ALL);
   const [section, setSection] = useState(url.get('seccion') ?? 'summary');
@@ -236,7 +180,7 @@ export function ReportsPage() {
       (await api.get<{ locations: { id: string; name: string }[]; sellers: UserSummary[] }>('/reports/filters')).data,
   });
 
-  const range = preset === 'custom' ? custom : presetRange(preset);
+  const range = periodRange(period);
   const params = {
     ...range,
     locationId: isAdmin && locationId !== ALL ? locationId : undefined,
@@ -281,33 +225,7 @@ export function ReportsPage() {
 
       <Card className="mb-5 gap-3 p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
-          <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Periodo">
-            {PRESETS.map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                aria-pressed={preset === p.value}
-                onClick={() => {
-                  // El rango libre empieza con las fechas que se estaban viendo
-                  if (p.value === 'custom' && preset !== 'custom') setCustom(range);
-                  setPreset(p.value);
-                }}
-                className={cn('rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground', preset === p.value && 'bg-background text-foreground shadow-sm')}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          {preset === 'custom' ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Input type="date" value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom({ ...custom, from: e.target.value })} aria-label="Desde" title="Desde" />
-              <Input type="date" value={custom.to} min={custom.from || undefined} onChange={(e) => setCustom({ ...custom, to: e.target.value })} aria-label="Hasta" title="Hasta" />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} al ${formatDay(range.to)}`}
-            </p>
-          )}
+          <PeriodFilter value={period} onChange={setPeriod} />
           <div className="grid grid-cols-2 gap-2 lg:ml-auto lg:flex">
             {isAdmin && (
               <Select value={locationId} onValueChange={setLocationId}>

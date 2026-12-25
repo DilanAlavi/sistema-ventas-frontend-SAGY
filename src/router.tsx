@@ -20,9 +20,12 @@ import { PurchasesPage } from '@/pages/purchases/purchases-page';
 import { SupplierPaymentsPage } from '@/pages/purchases/supplier-payments-page';
 import { SuppliersPage } from '@/pages/purchases/suppliers-page';
 import { QuotesPage } from '@/pages/quotes/quotes-page';
+import { ProductReportPage } from '@/pages/reports/product-report-page';
+import { ProductsReportPage } from '@/pages/reports/products-report-page';
 import { ReportsPage } from '@/pages/reports/reports-page';
 import { CashHistoryPage } from '@/pages/sales/cash-history-page';
 import { CashPage } from '@/pages/sales/cash-page';
+import { CustomerPage } from '@/pages/sales/customer-page';
 import { CustomersPage } from '@/pages/sales/customers-page';
 import { ReceivablesPage } from '@/pages/sales/receivables-page';
 import { NewQuotePage, NewSalePage } from '@/pages/sales/new-sale-page';
@@ -91,10 +94,13 @@ export function AppRoutes() {
             <Route path="ventas/cotizaciones/nueva" element={<NewQuotePage />} />
             <Route path="ventas/caja" element={<CashPage />} />
             <Route path="ventas/cobranza" element={<ReceivablesPage />} />
+            <Route path="ventas/clientes/:id" element={<CustomerPage />} />
           </Route>
           <Route element={<RequireRole roles={['ADMIN', 'BRANCH_ADMIN']} />}>
             <Route path="ventas/cajas" element={<CashHistoryPage />} />
             <Route path="reportes" element={<ReportsPage />} />
+            <Route path="reportes/productos" element={<ProductsReportPage />} />
+            <Route path="reportes/productos/:id" element={<ProductReportPage />} />
           </Route>
           <Route path="ventas/clientes" element={<CustomersPage />} />
           <Route path="precios" element={<PricesPage />} />

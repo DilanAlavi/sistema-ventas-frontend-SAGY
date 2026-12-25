@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { HandCoins, Pencil, Plus, Search } from 'lucide-react';
+import { Eye, HandCoins, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, PageHeader, Pagination, StatusBadge, Tag } from '@/components/common';
 import { useSuccessDialog } from '@/components/feedback/success-dialog';
@@ -28,7 +29,10 @@ const ALL = 'all';
 
 export function CustomersPage() {
   const showSuccess = useSuccessDialog();
-  const isAdmin = useCurrentUser().role === 'ADMIN';
+  const { role } = useCurrentUser();
+  const isAdmin = role === 'ADMIN';
+  // Inventario registra clientes, pero no ve ventas ni cuentas
+  const canOpen = role !== 'INVENTORY';
   const [creditOf, setCreditOf] = useState<Customer | null>(null);
   const { data: config } = usePriceConfig();
   const [search, setSearch] = useState('');
@@ -113,7 +117,15 @@ export function CustomersPage() {
               ))}
             {data?.data.map((c) => (
               <tr key={c.id} className={c.isActive ? undefined : 'text-muted-foreground'}>
-                <td className="px-4 py-2.5 font-medium">{c.name}</td>
+                <td className="px-4 py-2.5 font-medium">
+                  {canOpen ? (
+                    <Link to={`/ventas/clientes/${c.id}`} className="hover:underline">
+                      {c.name}
+                    </Link>
+                  ) : (
+                    c.name
+                  )}
+                </td>
                 <td className="hidden px-3 py-2.5 sm:table-cell">{c.documentNumber ?? '—'}</td>
                 <td className="hidden px-3 py-2.5 md:table-cell">{c.phone ?? '—'}</td>
                 <td className="px-3 py-2.5">
@@ -127,6 +139,13 @@ export function CustomersPage() {
                   <StatusBadge active={c.isActive} />
                 </td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                  {canOpen && (
+                    <Button asChild variant="ghost" size="icon-sm">
+                      <Link to={`/ventas/clientes/${c.id}`} aria-label={`Abrir ${c.name}`} title={role === 'SELLER' ? 'Ver cuenta' : 'Compras, productos y cuenta'}>
+                        <Eye />
+                      </Link>
+                    </Button>
+                  )}
                   {isAdmin && (
                     <Button variant="ghost" size="icon-sm" onClick={() => setCreditOf(c)} aria-label="Crédito" title="Crédito del cliente">
                       <HandCoins />
