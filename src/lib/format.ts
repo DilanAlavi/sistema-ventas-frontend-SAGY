@@ -108,6 +108,19 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CASH_CLOSED: 'Cerró caja',
   CASH_MOVEMENT: 'Movió efectivo de caja',
   CASH_NOTE_UPDATED: 'Anotó un cierre de caja',
+  SUPPLIER_CREATED: 'Creó un proveedor',
+  SUPPLIER_UPDATED: 'Editó un proveedor',
+  SUPPLIER_ACTIVATED: 'Activó un proveedor',
+  SUPPLIER_DEACTIVATED: 'Desactivó un proveedor',
+  PURCHASE_CREATED: 'Registró una compra',
+  PURCHASE_UPDATED: 'Editó una compra',
+  PURCHASE_RECEIVED: 'Recibió una compra',
+  PURCHASE_CANCELLED: 'Anuló una compra',
+  PRODUCT_COST_UPDATED: 'Actualizó costos de productos',
+  SUPPLIER_PAYMENT: 'Pagó a un proveedor',
+  SUPPLIER_PAYMENT_CANCELLED: 'Anuló un pago a proveedor',
+  FILE_UPLOADED: 'Subió un archivo',
+  FILE_DELETED: 'Borró un archivo',
 };
 
 export const AUDIT_ACTION_TONE: Record<string, string> = {
@@ -147,6 +160,13 @@ export const FIELD_LABELS: Record<string, string> = {
   unitsPerBox: 'Unid. por caja',
   minimum: 'Mínimo',
   note: 'Nota',
+  notes: 'Notas',
+  total: 'Total (Bs)',
+  documentNumber: 'NIT / CI',
+  city: 'Ciudad o país',
+  contact: 'Contacto',
+  date: 'Fecha',
+  invoiceNumber: 'N° de factura o nota',
 };
 
 export const LOGIN_FAILED_REASONS: Record<string, string> = {
@@ -200,6 +220,9 @@ export function formatDateTime(value?: string | null) {
 }
 
 /** Fecha de calendario (YYYY-MM-DD…) → DD/MM/AAAA, sin pasar por la zona horaria */
+/** Hoy en Bolivia, AAAA-MM-DD */
+export const todayBolivia = () => new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+
 export const formatDay = (value?: string | null) => (value ? value.slice(0, 10).split('-').reverse().join('/') : '—');
 
 export function formatDate(value?: string | null) {

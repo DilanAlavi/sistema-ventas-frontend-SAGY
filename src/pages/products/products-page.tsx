@@ -3,6 +3,7 @@ import { Eye, FileDown, FileUp, Loader2, Pencil, Plus, Power } from 'lucide-reac
 import { useState } from 'react';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, PageHeader, Pagination, StatusBadge, Tag } from '@/components/common';
+import { ProductThumb } from '@/components/files/product-thumb';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { useSuccessDialog } from '@/components/feedback/success-dialog';
 import { Button } from '@/components/ui/button';
@@ -170,13 +171,18 @@ export function ProductsPage() {
                 <TableRow key={p.id} className={!p.isActive ? 'text-muted-foreground' : undefined}>
                   <TableCell className="pl-4 font-mono text-xs font-medium">{p.code}</TableCell>
                   <TableCell className="max-w-72 whitespace-normal">
-                    <p className="font-medium text-foreground">{p.name}</p>
-                    {p.alternativeNames.length > 0 && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        También: {p.alternativeNames.join(', ')}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground md:hidden">{p.brand.name}</p>
+                    <div className="flex items-center gap-3">
+                      <ProductThumb url={p.imageUrl} />
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground">{p.name}</p>
+                        {p.alternativeNames.length > 0 && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            También: {p.alternativeNames.join(', ')}
+                          </p>
+                        )}
+                        <p className="text-xs text-muted-foreground md:hidden">{p.brand.name}</p>
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">{p.brand.name}</TableCell>
                   <TableCell className="hidden xl:table-cell">

@@ -25,7 +25,7 @@ const ALL = 'all';
 /** Hoja carta: 3 columnas × 10 filas de 2⅝" × 1" (formato estándar de etiquetas) */
 const PER_PAGE = 30;
 
-type LabelProduct = Pick<Product, 'id' | 'code' | 'name' | 'barcode' | 'category' | 'brand'>;
+type LabelProduct = Pick<Product, 'id' | 'code' | 'name' | 'barcode' | 'category' | 'brand' | 'imageUrl'>;
 
 /** Todos los productos activos (se piden de a 100) */
 function useAllProducts() {
@@ -139,6 +139,7 @@ export function LabelsPage() {
         barcode: p.barcode,
         brand: p.brand.name,
         category: p.category.name,
+        imageUrl: p.imageUrl,
       }));
       await downloadCatalogPdf(items, company?.name);
     } finally {

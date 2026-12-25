@@ -7,8 +7,9 @@ import {
   ROLE_LABELS,
   formatDay,
 } from '@/lib/format';
+import { PAYMENT_METHOD_LABELS } from '@/lib/purchases';
 import { cn } from '@/lib/utils';
-import type { AuditLog, LocationType, Role } from '@/types';
+import type { AuditLog, LocationType, Role, SupplierPaymentMethod } from '@/types';
 
 type Values = Record<string, unknown>;
 
@@ -98,6 +99,42 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
       <p key="payment" className="text-muted-foreground">
         {String(d.receipt)} · Bs {String(d.amount)} · entró a {String(d.cash)} · queda debiendo Bs {String(d.balance)}
         {Array.isArray(d.sales) && <span className="block">{d.sales.join(', ')}</span>}
+      </p>,
+    );
+  }
+
+  if (['PURCHASE_CREATED', 'PURCHASE_RECEIVED', 'PURCHASE_CANCELLED', 'PRODUCT_COST_UPDATED'].includes(log.action)) {
+    const parts = [
+      d.supplier,
+      d.location,
+      d.invoice && `Factura ${String(d.invoice)}`,
+      d.total && `Bs ${String(d.total)}`,
+      d.hasDifferences && 'llegó distinto a lo pedido',
+      d.reason,
+    ].filter(Boolean);
+    lines.push(
+      <p key="purchase" className="text-muted-foreground">
+        {parts.join(' · ')}
+        {Array.isArray(d.items) && <span className="block">{d.items.join(', ')}</span>}
+      </p>,
+    );
+  }
+
+  if (log.action === 'SUPPLIER_PAYMENT' || log.action === 'SUPPLIER_PAYMENT_CANCELLED') {
+    lines.push(
+      <p key="supplier-payment" className="text-muted-foreground">
+        {String(d.receipt)} · Bs {String(d.amount)}
+        {d.method ? ` · ${PAYMENT_METHOD_LABELS[d.method as SupplierPaymentMethod]}` : ''}
+        {d.reason ? ` · ${String(d.reason)}` : ''}
+        {Array.isArray(d.purchases) && <span className="block">{d.purchases.join(', ')}</span>}
+      </p>,
+    );
+  }
+
+  if (log.action === 'FILE_UPLOADED' || log.action === 'FILE_DELETED') {
+    lines.push(
+      <p key="file" className="text-muted-foreground">
+        {String(d.name)}
       </p>,
     );
   }

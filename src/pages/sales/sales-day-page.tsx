@@ -26,7 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, getErrorMessage } from '@/lib/api';
 import { downloadFromApi } from '@/lib/download';
-import { formatDateTime, formatDay, formatTime, fullName } from '@/lib/format';
+import { formatDateTime, formatDay, formatTime, fullName, todayBolivia } from '@/lib/format';
 import { isManager } from '@/lib/permissions';
 import { formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
@@ -36,7 +36,6 @@ import { ReturnDialog, SaleReturnsList } from './return-components';
 const ALL = 'all';
 const PAGE_SIZE = 20;
 const saleNumber = (n: number) => `VTA-${String(n).padStart(6, '0')}`;
-const todayBolivia = () => new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
 
 const downloadPdf = (s: Pick<Sale, 'id' | 'number'>) =>
   downloadFromApi(`/sales/${s.id}/pdf`, `nota-${saleNumber(s.number)}.pdf`);

@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useCurrentUser } from '@/auth/auth-context';
 import { CameraScanButton } from '@/components/barcode/camera-scanner';
+import { ProductThumb } from '@/components/files/product-thumb';
 import { ErrorAlert, PageHeader, Tag } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -383,7 +384,8 @@ export function NewSalePage() {
                           onClick={() => addProduct(p)}
                           className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted"
                         >
-                          <span className="w-24 shrink-0 truncate font-mono text-xs text-muted-foreground">{p.code}</span>
+                          <ProductThumb url={p.imageUrl} />
+                          <span className="hidden w-24 shrink-0 truncate font-mono sm:block text-xs text-muted-foreground">{p.code}</span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{p.name}</span>
                             <span className="block truncate text-xs text-muted-foreground">
@@ -423,9 +425,12 @@ export function NewSalePage() {
                   return (
                     <li key={l.key} className="space-y-2.5 p-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-mono text-xs text-muted-foreground">{l.product.code}</p>
-                          <p className="font-medium">{l.product.name}</p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <ProductThumb url={l.product.imageUrl} />
+                          <div className="min-w-0">
+                            <p className="font-mono text-xs text-muted-foreground">{l.product.code}</p>
+                            <p className="font-medium">{l.product.name}</p>
+                          </div>
                         </div>
                         <Button variant="ghost" size="icon-sm" onClick={() => setLines((p) => p.filter((x) => x.key !== l.key))} aria-label="Quitar">
                           <Trash2 className="text-destructive" />

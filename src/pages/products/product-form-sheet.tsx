@@ -4,7 +4,9 @@ import { Barcode, Box, Loader2, Package, Puzzle, X } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { useCurrentUser } from '@/auth/auth-context';
 import { ErrorAlert, Field, StatusBadge } from '@/components/common';
+import { FileGallery } from '@/components/files/file-gallery';
 import { useSuccessDialog } from '@/components/feedback/success-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,6 +31,7 @@ import { formatDateTime, fullName } from '@/lib/format';
 import { PACKAGING_TYPE_HINTS, PACKAGING_TYPE_LABELS, packagingType } from '@/lib/packaging';
 import { cn } from '@/lib/utils';
 import type { PackagingType, Product } from '@/types';
+import { ProductPurchases } from '../purchases/product-purchases';
 import { PackagingChain } from './packaging-chain';
 
 const upper = (s: string) => s.trim().replace(/\s+/g, ' ').toUpperCase();
@@ -181,6 +184,8 @@ export function ProductFormSheet({ open, onOpenChange, product, readOnly }: Prop
   const [serverError, setServerError] = useState<string | null>(null);
   const [altNames, setAltNames] = useState<string[]>([]);
   const isEdit = !!product;
+  const isAdmin = useCurrentUser().role === 'ADMIN';
+  const [tab, setTab] = useState<'data' | 'photos' | 'purchases'>('data');
 
   const { data: categories = [] } = useCategories(open);
   const { data: brands = [] } = useBrands(open && !readOnly);
@@ -201,6 +206,7 @@ export function ProductFormSheet({ open, onOpenChange, product, readOnly }: Prop
       reset(toForm(product));
       setAltNames(product?.alternativeNames ?? []);
       setServerError(null);
+      setTab('data');
     }
   }, [open, product, reset]);
 
@@ -266,14 +272,56 @@ export function ProductFormSheet({ open, onOpenChange, product, readOnly }: Prop
           <SheetDescription>
             {isEdit
               ? `${product.code} · ${product.name}`
-              : 'Todo se guarda en MAYÚSCULAS. El código de barras se genera automáticamente.'}
+              : 'Todo se guarda en MAYÚSCULAS. El código de barras se genera solo. Las fotos se suben después de guardar.'}
           </SheetDescription>
         </SheetHeader>
 
+        {isEdit && (
+          <div role="tablist" className="flex gap-1 border-b px-6">
+            {(
+              [
+                ['data', 'Datos'],
+                ['photos', 'Fotos'],
+                ...(isAdmin ? [['purchases', 'Compras'] as const] : []),
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={cn(
+                  '-mb-px border-b-2 px-3 py-2.5 text-sm font-medium',
+                  tab === value ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {product && tab !== 'data' && (
+          <div className="flex-1 overflow-y-auto px-6 py-6">
+            {tab === 'photos' ? (
+              <FileGallery
+                kind="PRODUCT_IMAGE"
+                ownerId={product.id}
+                title="Fotos del producto"
+                hint="La principal se ve en Productos, en la caja y en el catálogo."
+                canEdit={!readOnly}
+              />
+            ) : (
+              <ProductPurchases productId={product.id} />
+            )}
+          </div>
+        )}
+
+        {/* Se oculta en vez de quitarse: así no se pierde lo escrito al cambiar de pestaña */}
         <form
           id="product-form"
           onSubmit={handleSubmit((v) => mutation.mutate(v))}
-          className="flex-1 space-y-7 overflow-y-auto px-6 py-6"
+          className={cn('flex-1 space-y-7 overflow-y-auto px-6 py-6', tab !== 'data' && 'hidden')}
           noValidate
         >
           <ErrorAlert message={serverError} />
@@ -466,9 +514,9 @@ export function ProductFormSheet({ open, onOpenChange, product, readOnly }: Prop
 
         <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-            {readOnly ? 'Cerrar' : 'Cancelar'}
+            {readOnly || tab !== 'data' ? 'Cerrar' : 'Cancelar'}
           </Button>
-          {!readOnly && (
+          {!readOnly && tab === 'data' && (
             <Button type="submit" form="product-form" disabled={mutation.isPending}>
               {mutation.isPending && <Loader2 className="animate-spin" />}
               {isEdit ? 'Guardar cambios' : 'Crear producto'}

@@ -17,6 +17,8 @@ export type CatalogItem = {
   barcode: string;
   brand?: string;
   category?: string;
+  /** Foto principal (JPG); sin foto, el nombre ocupa ese lugar */
+  imageUrl?: string | null;
 };
 
 const PAGE_W = 215.9; // carta, en mm
@@ -25,6 +27,7 @@ const TOP = 30; // debajo del encabezado
 export const CATALOG_PER_PAGE = 10;
 const ROW_H = 24;
 const BAR_H = 13;
+const PHOTO = 20; // lado del recuadro de la foto
 const BAR_MAX_W = 48;
 const BAR_BOX_W = 62; // espacio del código (incluye zona blanca)
 
@@ -52,6 +55,34 @@ function sortKey(name: string) {
   );
 }
 
+interface Photo {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/** Descarga las fotos de a pocas; la que falle se omite y el catálogo sale igual */
+async function loadPhotos(items: CatalogItem[]) {
+  const photos = new Map<string, Photo>();
+  const pending = items.filter((i) => i.imageUrl);
+  const worker = async () => {
+    for (let item = pending.pop(); item; item = pending.pop()) {
+      try {
+        const res = await fetch(item.imageUrl!, { signal: AbortSignal.timeout(15_000) });
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        const image = await createImageBitmap(blob);
+        photos.set(item.code, { data: new Uint8Array(await blob.arrayBuffer()), width: image.width, height: image.height });
+        image.close();
+      } catch {
+        /* sin foto */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  return photos;
+}
+
 const today = () =>
   new Date().toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -60,7 +91,7 @@ export async function downloadCatalogPdf(items: CatalogItem[], companyName?: str
   items = [...items].sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name), 'es'));
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
   const pages = Math.max(1, Math.ceil(items.length / CATALOG_PER_PAGE));
-  const nameW = PAGE_W - MARGIN_X * 2 - BAR_BOX_W - 12;
+  const photos = await loadPhotos(items);
 
   for (let page = 0; page < pages; page++) {
     if (page > 0) doc.addPage();
@@ -95,18 +126,28 @@ export async function downloadCatalogPdf(items: CatalogItem[], companyName?: str
       doc.setTextColor(140);
       doc.text(String(n), MARGIN_X, y + 8);
 
+      // Foto, sin deformarla
+      const photo = photos.get(item.code);
+      const textX = MARGIN_X + 9 + (photo ? PHOTO + 4 : 0);
+      if (photo) {
+        const scale = PHOTO / Math.max(photo.width, photo.height);
+        const [w, h] = [photo.width * scale, photo.height * scale];
+        doc.addImage(photo.data, MARGIN_X + 9 + (PHOTO - w) / 2, y + 2 + (PHOTO - h) / 2, w, h);
+      }
+
       // Nombre (hasta 2 líneas) y datos
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.setTextColor(15);
-      const lines = (doc.splitTextToSize(item.name, nameW) as string[]).slice(0, 2);
-      doc.text(lines, MARGIN_X + 9, y + 8);
+      const lines = (doc.splitTextToSize(item.name, PAGE_W - MARGIN_X - BAR_BOX_W - 3 - textX) as string[]).slice(0, 2);
+      doc.text(lines, textX, y + 8);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
       doc.setTextColor(95);
+      const details = [`Cód. ${item.code}`, item.brand, item.category].filter(Boolean).join('  ·  ');
       doc.text(
-        [`Cód. ${item.code}`, item.brand, item.category].filter(Boolean).join('  ·  '),
-        MARGIN_X + 9,
+        (doc.splitTextToSize(details, PAGE_W - MARGIN_X - BAR_BOX_W - 3 - textX) as string[]).slice(0, 2),
+        textX,
         y + 8 + lines.length * 5,
       );
 

@@ -14,6 +14,11 @@ import { MovementsPage } from '@/pages/inventory/movements-page';
 import { StockPage } from '@/pages/inventory/stock-page';
 import { PriceConfigPage } from '@/pages/prices/price-config-page';
 import { PlusPricesPage } from '@/pages/prices/plus-prices-page';
+import { NewPurchasePage } from '@/pages/purchases/new-purchase-page';
+import { PayablePage } from '@/pages/purchases/payable-page';
+import { PurchasesPage } from '@/pages/purchases/purchases-page';
+import { SupplierPaymentsPage } from '@/pages/purchases/supplier-payments-page';
+import { SuppliersPage } from '@/pages/purchases/suppliers-page';
 import { ReportsPage } from '@/pages/reports/reports-page';
 import { CashHistoryPage } from '@/pages/sales/cash-history-page';
 import { CashPage } from '@/pages/sales/cash-page';
@@ -93,6 +98,13 @@ export function AppRoutes() {
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="precios/configuracion" element={<PriceConfigPage />} />
             <Route path="precios/plus" element={<PlusPricesPage />} />
+            <Route path="compras/por-pagar" element={<PayablePage />} />
+            <Route path="compras/pagos" element={<SupplierPaymentsPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['ADMIN', 'INVENTORY']} />}>
+            <Route path="compras" element={<PurchasesPage />} />
+            <Route path="compras/nueva" element={<NewPurchasePage />} />
+            <Route path="compras/proveedores" element={<SuppliersPage />} />
           </Route>
           <Route path="inventario/movimientos" element={<MovementsPage />} />
 

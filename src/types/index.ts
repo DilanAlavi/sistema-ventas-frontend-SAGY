@@ -147,6 +147,8 @@ export interface Product {
   brand: { id: string; name: string };
   category: { id: string; name: string };
   createdBy: UserSummary | null;
+  /** Miniatura de la foto principal (dirección temporal) */
+  imageUrl?: string | null;
 }
 
 export interface PackagingSummary {
@@ -180,7 +182,8 @@ export type MovementType =
   | 'TRANSFER_RETURN'
   | 'SALE'
   | 'SALE_CANCEL'
-  | 'RETURN';
+  | 'RETURN'
+  | 'PURCHASE_CANCEL';
 
 export type InventoryProduct = Pick<
   Product,
@@ -276,7 +279,7 @@ export type TransferStatus = 'IN_TRANSIT' | 'RECEIVED' | 'REJECTED' | 'CANCELLED
 export type PickerProduct = Pick<
   Product,
   'id' | 'code' | 'name' | 'barcode' | 'baseUnit' | 'unitsPerPackage' | 'packagesPerBox' | 'unitsPerBox'
-> & { brand: { name: string }; available: number };
+> & { brand: { name: string }; available: number; imageUrl?: string | null };
 
 export interface TransferItem {
   id: string;
@@ -480,6 +483,7 @@ export interface CatalogItem {
   saleMultiple: number;
   wholesaleClosedOnly: boolean;
   minClosedUnits: number | null;
+  imageUrl?: string | null;
   exactMatch: boolean;
   presentations: EffectivePresentation[];
 }
@@ -746,4 +750,190 @@ export interface SalesReport {
   types: ReportRow[];
   categories: ReportItemRow[];
   brands: ReportItemRow[];
+}
+
+// ───────────── Compras y proveedores ─────────────
+
+export type FileKind = 'PRODUCT_IMAGE' | 'PURCHASE_INVOICE' | 'PURCHASE_GOODS' | 'PAYMENT_RECEIPT';
+
+type Person = Pick<UserSummary, 'id' | 'firstName' | 'lastName'>;
+
+export interface StoredFile {
+  id: string;
+  kind: FileKind;
+  name: string;
+  mimeType: string;
+  size: number;
+  isMain: boolean;
+  createdAt: string;
+  user: Person | null;
+  url: string | null;
+  thumbUrl: string | null;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  documentNumber: string | null;
+  phone: string | null;
+  city: string | null;
+  address: string | null;
+  contact: string | null;
+  notes: string | null;
+  isActive: boolean;
+  /** Solo para el Admin */
+  purchased?: string;
+  due?: string;
+}
+
+export type PurchaseStatus = 'ORDERED' | 'RECEIVED' | 'CANCELLED';
+export type PaymentState = 'PENDING' | 'PARTIAL' | 'PAID';
+export type SupplierPaymentMethod = 'CASH' | 'TRANSFER' | 'QR' | 'CHECK';
+
+export interface PurchaseItem {
+  id: string;
+  productId: string;
+  unit: StockUnit;
+  unitsPer: number;
+  quantity: number;
+  /** Lo pedido, en piezas o unidades */
+  baseQuantity: number;
+  receivedQuantity: number | null;
+  /** Solo para el Admin; null = falta el costo */
+  unitCost?: string | null;
+  subtotal?: string | null;
+  product: Pick<Product, 'id' | 'code' | 'name' | 'barcode' | 'baseUnit' | 'unitsPerPackage' | 'packagesPerBox' | 'unitsPerBox' | 'imageUrl'>;
+}
+
+/** Los montos llegan solo al Admin */
+export interface Purchase {
+  id: string;
+  number: number;
+  status: PurchaseStatus;
+  date: string;
+  invoiceNumber: string | null;
+  notes: string | null;
+  hasDifferences: boolean;
+  createdAt: string;
+  receivedAt: string | null;
+  receiveNote: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  supplier: Pick<Supplier, 'id' | 'name' | 'documentNumber' | 'phone' | 'city'>;
+  location: LocationSummary;
+  createdBy: UserSummary;
+  receivedBy: UserSummary | null;
+  cancelledBy: UserSummary | null;
+  items: PurchaseItem[];
+  total?: string | null;
+  paid?: string;
+  due?: string | null;
+  overpaid?: string;
+  paymentState?: PaymentState | null;
+  canReceive: boolean;
+  canCancel: boolean;
+}
+
+export interface PurchaseDetail extends Purchase {
+  payments: {
+    id: string;
+    number: number;
+    date: string;
+    method: SupplierPaymentMethod;
+    reference: string | null;
+    cancelledAt: string | null;
+    amount: string;
+  }[];
+}
+
+export interface PurchaseBalance {
+  id: string;
+  number: number;
+  status: PurchaseStatus;
+  date: string;
+  invoiceNumber: string | null;
+  location: string;
+  total: string | null;
+  paid: string;
+  balance: string;
+  overpaid: string;
+  paymentState: PaymentState | null;
+  days: number;
+}
+
+export interface SupplierPayment {
+  id: string;
+  number: number;
+  amount: string;
+  date: string;
+  method: SupplierPaymentMethod;
+  reference: string | null;
+  note: string | null;
+  createdAt: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  supplier: { id: string; name: string };
+  user: Person;
+  cancelledBy: Person | null;
+  receipts: number;
+  purchases: { id: string; number: number; amount: string }[];
+}
+
+export interface SupplierAccount {
+  supplier: Supplier;
+  purchased: string;
+  paid: string;
+  due: string;
+  advances: string;
+  overpaid: string;
+  withoutCost: number;
+  purchases: PurchaseBalance[];
+  payments: SupplierPayment[];
+}
+
+export interface PayableSupplier {
+  id: string;
+  name: string;
+  phone: string | null;
+  city: string | null;
+  due: string;
+  oldest: string;
+  days: number;
+  purchases: PurchaseBalance[];
+}
+
+export interface PayableResponse {
+  total: string;
+  purchases: number;
+  withoutCost: number;
+  suppliers: PayableSupplier[];
+}
+
+export interface CostChange {
+  product: { id: string; code: string; name: string };
+  presentations: {
+    id: string;
+    name: string;
+    units: number;
+    before: string | null;
+    after: string;
+    changes: boolean;
+  }[];
+}
+
+export interface ProductPurchase {
+  id: string;
+  purchaseId: string;
+  number: number;
+  date: string;
+  status: PurchaseStatus;
+  supplier: { id: string; name: string };
+  location: string;
+  unit: StockUnit;
+  unitsPer: number;
+  quantity: number;
+  baseQuantity: number;
+  unitCost: string | null;
+  pieceCost: string | null;
+  subtotal: string | null;
 }

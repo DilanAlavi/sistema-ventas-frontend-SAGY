@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2, ScanBarcode, Search, Trash2 } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { CameraScanButton } from '@/components/barcode/camera-scanner';
+import { ProductThumb } from '@/components/files/product-thumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -39,7 +40,7 @@ function unitOptions(p: PickerProduct) {
 }
 
 /** Selector de unidad a la vista: Piezas | Paquetes | Cajas (la elegida en celeste) */
-function UnitToggle({
+export function UnitToggle({
   product,
   value,
   onChange,
@@ -84,7 +85,7 @@ function UnitToggle({
 }
 
 /** Buscador de productos (también funciona con lector de código de barras + Enter) */
-function ProductSearch({
+export function ProductSearch({
   locationId,
   onPick,
 }: {
@@ -180,6 +181,7 @@ function ProductSearch({
                 onClick={() => pick(p)}
                 className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted"
               >
+                {p.imageUrl && <ProductThumb url={p.imageUrl} />}
                 <span className="w-28 shrink-0 truncate font-mono text-xs text-muted-foreground">{p.code}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{p.name}</span>
