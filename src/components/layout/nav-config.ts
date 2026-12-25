@@ -1,5 +1,7 @@
 import {
   CalendarCheck,
+  History,
+  Wallet,
   CirclePlus,
   Contact,
   ShoppingCart,
@@ -91,6 +93,8 @@ export const NAV: NavEntry[] = [
     children: [
       { label: 'Nueva venta', to: '/ventas/nueva', icon: CirclePlus, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
       { label: 'Ventas del día', to: '/ventas', icon: CalendarCheck, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
+      { label: 'Caja', to: '/ventas/caja', icon: Wallet, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
+      { label: 'Historial de cajas', to: '/ventas/cajas', icon: History, roles: ['ADMIN', 'BRANCH_ADMIN'] },
       { label: 'Clientes', to: '/ventas/clientes', icon: Contact },
     ],
   },

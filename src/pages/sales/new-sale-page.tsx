@@ -1,9 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
   FileDown,
   Loader2,
+  LockOpen,
   Minus,
   Plus,
   ScanBarcode,
@@ -32,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useCurrentCash } from '@/hooks/use-current-cash';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePriceConfig } from '@/hooks/use-price-config';
 import { api, getErrorMessage } from '@/lib/api';
@@ -39,6 +41,7 @@ import { downloadFromApi } from '@/lib/download';
 import { formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import type { CatalogItem, CatalogResponse, Customer, EffectivePresentation, Sale, SellingLocation } from '@/types';
+import { OpenCashDialog } from './cash-components';
 import { CustomerPicker } from './customer-picker';
 
 interface Line {
@@ -64,6 +67,9 @@ function allowedPresentations(p: CatalogItem, priceOf: PriceOf, isWholesale: boo
 
 export function NewSalePage() {
   const user = useCurrentUser();
+  const queryClient = useQueryClient();
+  const { data: cash } = useCurrentCash();
+  const [openingCash, setOpeningCash] = useState(false);
   const [locationId, setLocationId] = useState('');
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
@@ -81,10 +87,12 @@ export function NewSalePage() {
     queryFn: async () => (await api.get<SellingLocation[]>('/sales/locations')).data,
   });
   useEffect(() => {
-    if (!locationId && locations.length) {
+    // Con caja abierta se vende en la sede de esa caja
+    if (cash) return setLocationId(cash.locationId);
+    if (cash === null && !locationId && locations.length) {
       setLocationId(locations.find((l) => l.id === user.locationId)?.id ?? locations[0].id);
     }
-  }, [locations, locationId, user.locationId]);
+  }, [cash, locations, locationId, user.locationId]);
   const location = locations.find((l) => l.id === locationId);
 
   const { data: defaultList } = useQuery({
@@ -227,8 +235,13 @@ export function NewSalePage() {
       setCustomer(null);
       setError(null);
       setNotice(null);
+      void queryClient.invalidateQueries({ queryKey: ['cash'] });
     },
-    onError: (e) => setError(getErrorMessage(e, 'No se pudo registrar la venta')),
+    onError: (e) => {
+      setError(getErrorMessage(e, 'No se pudo registrar la venta'));
+      // Puede haberse cerrado la caja en otra pestaña
+      void queryClient.invalidateQueries({ queryKey: ['cash'] });
+    },
   });
 
   const charge = () => {
@@ -236,6 +249,7 @@ export function NewSalePage() {
     if (lines.length === 0) return setError('Agrega al menos un producto');
     if (invalidLine) return setError(`${invalidLine.product.code}: sin precio para ${listName}`);
     if (paidCents < totalCents) return setError('El monto recibido no alcanza el total');
+    if (cash === null) return setOpeningCash(true);
     mutation.mutate();
   };
 
@@ -245,7 +259,7 @@ export function NewSalePage() {
         title="Nueva venta"
         description={location ? `${location.name} · zona ${location.priceZone?.name ?? '—'}` : 'Cargando sede…'}
         actions={
-          locations.length > 1 && (
+          locations.length > 1 && !cash && (
             <Select
               value={locationId}
               onValueChange={(v) => {
@@ -274,6 +288,16 @@ export function NewSalePage() {
           Tu sede no puede vender (no tiene zona de precios). Pide al administrador que la configure.
         </p>
       )}
+
+      {cash === null && locations.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p>No tienes una caja abierta. Ábrela para poder cobrar.</p>
+          <Button size="sm" onClick={() => setOpeningCash(true)}>
+            <LockOpen /> Abrir caja
+          </Button>
+        </div>
+      )}
+      <OpenCashDialog open={openingCash} onOpenChange={setOpeningCash} locationId={locationId} onOpened={() => setError(null)} />
 
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">

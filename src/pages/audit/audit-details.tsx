@@ -71,6 +71,31 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
     );
   }
 
+  if (log.action === 'CASH_OPENED') {
+    lines.push(
+      <p key="cash-open" className="text-muted-foreground">
+        {String(d.location)} · inicial Bs {String(d.openingAmount)}
+      </p>,
+    );
+  }
+
+  if (log.action === 'CASH_MOVEMENT') {
+    lines.push(
+      <p key="cash-move" className="text-muted-foreground">
+        {d.type === 'INCOME' ? 'Entrada' : 'Retiro'} de Bs {String(d.amount)} · {String(d.reason)}
+      </p>,
+    );
+  }
+
+  if (log.action === 'CASH_CLOSED') {
+    lines.push(
+      <p key="cash-close" className="text-muted-foreground">
+        Esperado Bs {String(d.expected)} · contado Bs {String(d.counted)} · diferencia{' '}
+        <span className={Number(d.difference) < 0 ? 'text-red-700' : 'text-emerald-700'}>Bs {String(d.difference)}</span>
+      </p>,
+    );
+  }
+
   if (log.action === 'STOCK_MINIMUM_UPDATED' && d.location) {
     lines.push(
       <p key="minloc" className="text-muted-foreground">

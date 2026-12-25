@@ -99,6 +99,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CUSTOMER_UPDATED: 'Editó un cliente',
   SALE_CREATED: 'Registró una venta',
   SALE_CANCELLED: 'Anuló una venta',
+  CASH_OPENED: 'Abrió caja',
+  CASH_CLOSED: 'Cerró caja',
+  CASH_MOVEMENT: 'Movió efectivo de caja',
+  CASH_NOTE_UPDATED: 'Anotó un cierre de caja',
 };
 
 export const AUDIT_ACTION_TONE: Record<string, string> = {
@@ -134,6 +138,7 @@ export const FIELD_LABELS: Record<string, string> = {
   packagesPerBox: 'Paquetes por caja',
   unitsPerBox: 'Unid. por caja',
   minimum: 'Mínimo',
+  note: 'Nota',
 };
 
 export const LOGIN_FAILED_REASONS: Record<string, string> = {

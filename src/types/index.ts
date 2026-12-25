@@ -534,6 +534,52 @@ export type SalesListResponse = Paginated<Sale> & {
   };
 };
 
+export type CashMovementType = 'INCOME' | 'WITHDRAWAL' | 'REFUND' | 'CREDIT_PAYMENT';
+
+export interface CashMovement {
+  id: string;
+  type: CashMovementType;
+  amount: string;
+  reason: string;
+  createdAt: string;
+  user: UserSummary;
+}
+
+/** Turno de caja en el historial */
+export interface CashSessionRow {
+  id: string;
+  number: number;
+  status: 'OPEN' | 'CLOSED';
+  locationId: string;
+  openedAt: string;
+  closedAt: string | null;
+  openingAmount: string;
+  expectedAmount: string | null;
+  countedAmount: string | null;
+  difference: string | null;
+  closingNote: string | null;
+  adminNote: string | null;
+  adminNoteAt: string | null;
+  adminNoteBy: UserSummary | null;
+  location: LocationSummary;
+  user: UserSummary;
+}
+
+export interface CashSession extends CashSessionRow {
+  movements: CashMovement[];
+  summary: {
+    salesCount: number;
+    salesTotal: string;
+    cancelledCount: number;
+    cancelledTotal: string;
+    refunds: string;
+    creditPayments: string;
+    income: string;
+    withdrawals: string;
+    expected: string;
+  };
+}
+
 export interface PlusCustomer {
   id: string;
   name: string;

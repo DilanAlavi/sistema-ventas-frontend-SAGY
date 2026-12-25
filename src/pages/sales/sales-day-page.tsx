@@ -105,6 +105,7 @@ function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose:
     mutationFn: async () => (await api.post<Sale>(`/sales/${saleId}/cancel`, { reason: reason.trim() })).data,
     onSuccess: async (s) => {
       await queryClient.invalidateQueries({ queryKey: ['sales'] });
+      await queryClient.invalidateQueries({ queryKey: ['cash'] });
       onClose();
       showSuccess({ title: 'Venta anulada', description: `${saleNumber(s.number)} · ${formatBs(s.total)}` });
     },
