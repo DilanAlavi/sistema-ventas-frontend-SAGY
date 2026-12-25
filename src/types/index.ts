@@ -177,7 +177,10 @@ export type MovementType =
   | 'ADJUSTMENT'
   | 'TRANSFER_OUT'
   | 'TRANSFER_IN'
-  | 'TRANSFER_RETURN';
+  | 'TRANSFER_RETURN'
+  | 'SALE'
+  | 'SALE_CANCEL'
+  | 'RETURN';
 
 export type InventoryProduct = Pick<
   Product,
@@ -498,6 +501,25 @@ export interface SaleItem {
   quantity: number;
   unitPrice: string;
   subtotal: string;
+  returnedQuantity: number;
+}
+
+export interface SaleReturn {
+  id: string;
+  number: number;
+  reason: string;
+  total: string;
+  stockReturned: boolean;
+  createdAt: string;
+  user: UserSummary;
+  cashSession: { number: number };
+  items: {
+    id: string;
+    quantity: number;
+    unitPrice: string;
+    subtotal: string;
+    saleItem: Pick<SaleItem, 'productCode' | 'productName' | 'presentationName' | 'units'>;
+  }[];
 }
 
 export interface Sale {
@@ -521,7 +543,10 @@ export interface Sale {
   seller: UserSummary;
   cancelledBy?: UserSummary | null;
   items?: SaleItem[];
+  returns?: SaleReturn[];
+  returnedTotal: string;
   canCancel?: boolean;
+  canReturn?: boolean;
   _count?: { items: number };
 }
 
@@ -529,6 +554,10 @@ export type SalesListResponse = Paginated<Sale> & {
   summary: {
     completedCount: number;
     completedTotal: string;
+    returnsCount: number;
+    returnsTotal: string;
+    /** Vendido menos devuelto */
+    netTotal: string;
     cancelledCount: number;
     bySeller: { seller: UserSummary; count: number; total: string }[];
   };

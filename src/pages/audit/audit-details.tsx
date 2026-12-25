@@ -71,6 +71,15 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
     );
   }
 
+  if (log.action === 'SALE_RETURNED') {
+    lines.push(
+      <p key="return" className="text-muted-foreground">
+        De {String(d.sale)} · Bs {String(d.total)} · salió de {String(d.cash)} · {String(d.reason)}
+        {Array.isArray(d.items) && <span className="block">{d.items.join(', ')}</span>}
+      </p>,
+    );
+  }
+
   if (log.action === 'CASH_OPENED') {
     lines.push(
       <p key="cash-open" className="text-muted-foreground">

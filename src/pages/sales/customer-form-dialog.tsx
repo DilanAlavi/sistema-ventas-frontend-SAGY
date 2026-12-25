@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { usePriceConfig } from '@/hooks/use-price-config';
 import { api, getErrorMessage } from '@/lib/api';
+import { assignablePriceLists, isManager } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import type { Customer } from '@/types';
 
@@ -35,8 +36,11 @@ export function CustomerFormDialog({
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const { data: config } = usePriceConfig();
-  // PLUS no es un tipo de cliente: se da en Precios → Precios Plus
-  const lists = (config?.lists ?? []).filter((l) => l.isActive && !l.isSpecial);
+  // Solo un administrador cambia el tipo de un cliente que ya existe
+  const typeLocked = !!customer && !isManager(user.role);
+  const lists = typeLocked
+    ? (config?.lists ?? []).filter((l) => l.id === customer.priceListId)
+    : assignablePriceLists(user.role, config?.lists ?? []);
   const [name, setName] = useState('');
   const [doc, setDoc] = useState('');
   const [phone, setPhone] = useState('');
@@ -108,12 +112,13 @@ export function CustomerFormDialog({
               />
             </Field>
           </div>
-          <Field label="Tipo de cliente" required>
+          <Field label="Tipo de cliente" required hint={typeLocked ? 'Solo un administrador puede cambiarlo.' : undefined}>
             <div className="grid grid-cols-2 gap-2">
               {lists.map((l) => (
                 <button
                   key={l.id}
                   type="button"
+                  disabled={typeLocked}
                   onClick={() => setListId(l.id)}
                   className={cn(
                     'rounded-lg border px-3 py-2 text-sm font-medium transition',

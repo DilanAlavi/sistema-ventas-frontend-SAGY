@@ -99,6 +99,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CUSTOMER_UPDATED: 'Editó un cliente',
   SALE_CREATED: 'Registró una venta',
   SALE_CANCELLED: 'Anuló una venta',
+  SALE_RETURNED: 'Registró una devolución',
   CASH_OPENED: 'Abrió caja',
   CASH_CLOSED: 'Cerró caja',
   CASH_MOVEMENT: 'Movió efectivo de caja',
