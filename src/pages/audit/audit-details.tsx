@@ -5,6 +5,7 @@ import {
   LOCATION_TYPE_LABELS,
   LOGIN_FAILED_REASONS,
   ROLE_LABELS,
+  formatDay,
 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AuditLog, LocationType, Role } from '@/types';
@@ -16,6 +17,7 @@ function displayValue(field: string, value: unknown): string {
   if (Array.isArray(value)) return value.length ? value.join(', ') : 'vacío';
   if (field === 'role') return ROLE_LABELS[value as Role] ?? String(value);
   if (field === 'type') return LOCATION_TYPE_LABELS[value as LocationType] ?? String(value);
+  if (field === 'creditEnabled') return value ? 'Habilitado' : 'Sin crédito';
   if (field === 'isActive') return value ? 'Activo' : 'Inactivo';
   if (field === 'ciExtension') {
     return CI_EXTENSIONS.find((e) => e.value === value)?.label ?? String(value);
@@ -74,8 +76,28 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
   if (log.action === 'SALE_RETURNED') {
     lines.push(
       <p key="return" className="text-muted-foreground">
-        De {String(d.sale)} · Bs {String(d.total)} · salió de {String(d.cash)} · {String(d.reason)}
+        De {String(d.sale)} · Bs {String(d.total)}
+        {d.cash ? ` · salió de ${String(d.cash)}` : ''}
+        {d.debtReduced ? ` · bajó la deuda Bs ${String(d.debtReduced)}` : ''} · {String(d.reason)}
         {Array.isArray(d.items) && <span className="block">{d.items.join(', ')}</span>}
+      </p>,
+    );
+  }
+
+  if (log.action === 'CREDIT_SALE') {
+    lines.push(
+      <p key="credit" className="text-muted-foreground">
+        {String(d.sale)} · a crédito Bs {String(d.credit)} · efectivo Bs {String(d.cash)} · vence {formatDay(String(d.dueDate))}
+        {d.authorizedNote ? <span className="block text-amber-700">Autorizada por el administrador: {String(d.authorizedNote)}</span> : null}
+      </p>,
+    );
+  }
+
+  if (log.action === 'CUSTOMER_PAYMENT') {
+    lines.push(
+      <p key="payment" className="text-muted-foreground">
+        {String(d.receipt)} · Bs {String(d.amount)} · entró a {String(d.cash)} · queda debiendo Bs {String(d.balance)}
+        {Array.isArray(d.sales) && <span className="block">{d.sales.join(', ')}</span>}
       </p>,
     );
   }

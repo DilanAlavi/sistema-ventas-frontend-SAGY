@@ -462,6 +462,9 @@ export interface Customer {
   priceListId: string;
   isActive: boolean;
   createdAt: string;
+  creditEnabled: boolean;
+  creditLimit: string;
+  creditDays: number;
   priceList: { id: string; name: string; isWholesale: boolean; isSpecial: boolean };
   /** Estados Plus del cliente */
   plusGroups?: { group: { name: string; isMain: boolean; products: { productId: string }[] } }[];
@@ -512,7 +515,9 @@ export interface SaleReturn {
   stockReturned: boolean;
   createdAt: string;
   user: UserSummary;
-  cashSession: { number: number };
+  /** Caja de donde salió el efectivo (null: solo bajó la deuda) */
+  cashSession: { number: number } | null;
+  creditAmount: string;
   items: {
     id: string;
     quantity: number;
@@ -534,6 +539,12 @@ export interface Sale {
   total: string;
   paid: string;
   change: string;
+  creditAmount: string;
+  /** Solo en el detalle: lo que falta pagar */
+  creditBalance?: string;
+  dueDate: string | null;
+  creditNote: string | null;
+  creditAuthorizedBy?: UserSummary | null;
   status: 'COMPLETED' | 'CANCELLED';
   stockDeducted: boolean;
   cancelReason: string | null;
@@ -558,6 +569,8 @@ export type SalesListResponse = Paginated<Sale> & {
     returnsTotal: string;
     /** Vendido menos devuelto */
     netTotal: string;
+    /** De lo vendido, cuánto fue a crédito */
+    creditTotal: string;
     cancelledCount: number;
     bySeller: { seller: UserSummary; count: number; total: string }[];
   };
@@ -599,6 +612,7 @@ export interface CashSession extends CashSessionRow {
   summary: {
     salesCount: number;
     salesTotal: string;
+    creditSales?: string;
     cancelledCount: number;
     cancelledTotal: string;
     refunds: string;
@@ -607,6 +621,61 @@ export interface CashSession extends CashSessionRow {
     withdrawals: string;
     expected: string;
   };
+}
+
+export interface ReceivableRow {
+  id: string;
+  name: string;
+  documentNumber: string | null;
+  phone: string | null;
+  sales: number;
+  balance: string;
+  overdue: string;
+  daysLate: number;
+  lastPayment: { createdAt: string; amount: string } | null;
+}
+
+export type ReceivablesResponse = Paginated<ReceivableRow> & {
+  summary: { customers: number; balance: string; overdue: string };
+};
+
+/** Cuenta corriente de un cliente */
+export interface CustomerAccount {
+  customer: {
+    id: string;
+    name: string;
+    documentNumber: string | null;
+    phone: string | null;
+    priceList: string;
+    creditEnabled: boolean;
+    creditLimit: string;
+    creditDays: number;
+  };
+  balance: string;
+  overdue: string;
+  daysLate: number;
+  available: string;
+  debts: {
+    saleId: string;
+    number: number;
+    location: string;
+    createdAt: string;
+    dueDate: string;
+    credit: string;
+    balance: string;
+    daysLate: number;
+  }[];
+  statement: {
+    type: 'SALE' | 'PAYMENT' | 'RETURN' | 'CANCEL';
+    id: string;
+    date: string;
+    number: string;
+    detail: string;
+    location: string;
+    charge: string | null;
+    credit: string | null;
+    balance: string;
+  }[];
 }
 
 export interface PlusCustomer {

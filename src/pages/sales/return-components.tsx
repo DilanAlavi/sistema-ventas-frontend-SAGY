@@ -43,7 +43,9 @@ export function SaleReturnsList({ sale }: { sale: Sale }) {
               {r.items.map((i) => `${i.quantity} ${i.saleItem.presentationName} ${i.saleItem.productName}`).join(', ')}
             </p>
             <p className="text-xs break-words text-muted-foreground">
-              {formatDateTime(r.createdAt)} · {fullName(r.user)} · {cashNumber(r.cashSession.number)} · Motivo: {r.reason}
+              {formatDateTime(r.createdAt)} · {fullName(r.user)}
+              {r.cashSession && ` · ${cashNumber(r.cashSession.number)}`}
+              {Number(r.creditAmount) > 0 && ` · bajó la deuda ${formatBs(r.creditAmount)}`} · Motivo: {r.reason}
             </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={() => void downloadReturnPdf(sale.id, r)} aria-label="Comprobante de devolución" title="Comprobante (PDF)">
@@ -61,7 +63,7 @@ export function ReturnDialog({ saleId, onClose }: { saleId: string | null; onClo
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ saleId: string; id: string; number: number; total: number } | null>(null);
+  const [done, setDone] = useState<{ saleId: string; id: string; number: number; cash: number; credit: number } | null>(null);
 
   const { data: sale, error: loadError } = useQuery({
     queryKey: ['sales', 'detail', saleId],
@@ -77,20 +79,22 @@ export function ReturnDialog({ saleId, onClose }: { saleId: string | null; onClo
 
   const items = sale?.items ?? [];
   const totalCents = items.reduce((s, i) => s + Math.round(Number(i.unitPrice) * 100) * (quantities[i.id] ?? 0), 0);
+  // En una venta a crédito baja primero la deuda; el resto sale en efectivo
+  const debtCents = Math.min(totalCents, Math.round(Number(sale?.creditBalance ?? 0) * 100));
   const chosen = items.filter((i) => (quantities[i.id] ?? 0) > 0);
 
   const mutation = useMutation({
     mutationFn: async () =>
       (
-        await api.post<{ returnId: string; returnNumber: number }>(`/sales/${saleId}/returns`, {
+        await api.post<{ returnId: string; returnNumber: number; cashAmount: string; creditAmount: string }>(`/sales/${saleId}/returns`, {
           reason: reason.trim(),
           items: chosen.map((i) => ({ saleItemId: i.id, quantity: quantities[i.id] })),
         })
       ).data,
     onSuccess: async (r) => {
-      setDone({ saleId: saleId!, id: r.returnId, number: r.returnNumber, total: totalCents / 100 });
+      setDone({ saleId: saleId!, id: r.returnId, number: r.returnNumber, cash: Number(r.cashAmount), credit: Number(r.creditAmount) });
       onClose();
-      await Promise.all(['sales', 'cash', 'inventory'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      await Promise.all(['sales', 'cash', 'inventory', 'receivables'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     },
     onError: (e) => {
       setError(getErrorMessage(e, 'No se pudo registrar la devolución'));
@@ -171,8 +175,13 @@ export function ReturnDialog({ saleId, onClose }: { saleId: string | null; onClo
                   <Field label="Motivo de la devolución" htmlFor="return-reason" required>
                     <Input id="return-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="uppercase" maxLength={250} />
                   </Field>
+                  {debtCents > 0 && (
+                    <p className="flex justify-between text-sm font-medium text-violet-700">
+                      <span>Baja su deuda</span> <span className="tabular-nums">{formatBs(debtCents / 100)}</span>
+                    </p>
+                  )}
                   <p className="flex justify-between text-base font-bold">
-                    <span>Efectivo a devolver</span> <span className="tabular-nums">{formatBs(totalCents / 100)}</span>
+                    <span>Efectivo a devolver</span> <span className="tabular-nums">{formatBs((totalCents - debtCents) / 100)}</span>
                   </p>
                   <ErrorAlert message={error} />
                   <DialogFooter>
@@ -197,7 +206,9 @@ export function ReturnDialog({ saleId, onClose }: { saleId: string | null; onClo
               <DialogHeader>
                 <DialogTitle>Devolución registrada</DialogTitle>
                 <DialogDescription>
-                  {returnNumber(done.number)} · entrega {formatBs(done.total)} al cliente
+                  {returnNumber(done.number)}
+                  {done.credit > 0 && ` · su deuda baja ${formatBs(done.credit)}`}
+                  {done.cash > 0 && ` · entrega ${formatBs(done.cash)} al cliente`}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>

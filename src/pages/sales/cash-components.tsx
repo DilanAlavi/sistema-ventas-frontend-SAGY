@@ -172,7 +172,7 @@ export function CashSummaryList({ session }: { session: CashSession }) {
   const s = session.summary;
   const rows: [string, string][] = [
     ['Monto inicial', session.openingAmount],
-    [`+ Ventas (${s.salesCount})`, s.salesTotal],
+    [`+ Ventas en efectivo (${s.salesCount} ventas)`, s.salesTotal],
     ['− Devoluciones', s.refunds],
     ['+ Cobros de crédito', s.creditPayments],
     ['+ Entradas', s.income],
@@ -206,6 +206,11 @@ export function CashSummaryList({ session }: { session: CashSession }) {
           </>
         )}
       </dl>
+      {Number(s.creditSales ?? 0) > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Vendido a crédito: {formatBs(s.creditSales ?? 0)}. No entra al cajón hasta que el cliente abona.
+        </p>
+      )}
       {s.cancelledCount > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
           {s.cancelledCount} venta(s) anulada(s) por {formatBs(s.cancelledTotal)}: no suman al esperado.

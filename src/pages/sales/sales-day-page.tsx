@@ -26,7 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, getErrorMessage } from '@/lib/api';
 import { downloadFromApi } from '@/lib/download';
-import { formatDateTime, formatTime, fullName } from '@/lib/format';
+import { formatDateTime, formatDay, formatTime, fullName } from '@/lib/format';
 import { isManager } from '@/lib/permissions';
 import { formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
@@ -116,6 +116,7 @@ function SaleDetailDialog({
     onSuccess: async (s) => {
       await queryClient.invalidateQueries({ queryKey: ['sales'] });
       await queryClient.invalidateQueries({ queryKey: ['cash'] });
+      await queryClient.invalidateQueries({ queryKey: ['receivables'] });
       onClose();
       showSuccess({ title: 'Venta anulada', description: `${saleNumber(s.number)} · ${formatBs(s.total)}` });
     },
@@ -193,12 +194,32 @@ function SaleDetailDialog({
               <p className="flex justify-between text-muted-foreground">
                 <span>Cambio</span> <span>{formatBs(sale.change)}</span>
               </p>
+              {Number(sale.creditAmount) > 0 && (
+                <>
+                  <p className="flex justify-between font-semibold text-violet-700">
+                    <span>A crédito</span> <span>{formatBs(sale.creditAmount)}</span>
+                  </p>
+                  {sale.status === 'COMPLETED' && (
+                    <p className="flex justify-between text-violet-700">
+                      <span>Falta pagar</span> <span>{formatBs(sale.creditBalance ?? 0)}</span>
+                    </p>
+                  )}
+                  <p className="flex justify-between text-muted-foreground">
+                    <span>Vence</span> <span>{formatDay(sale.dueDate)}</span>
+                  </p>
+                </>
+              )}
               {Number(sale.returnedTotal) > 0 && (
                 <p className="flex justify-between font-semibold text-amber-700">
                   <span>Devuelto</span> <span>{formatBs(sale.returnedTotal)}</span>
                 </p>
               )}
             </div>
+            {sale.creditAuthorizedBy && (
+              <p className="rounded-lg bg-violet-50 px-3 py-2 text-sm break-words text-violet-900">
+                Crédito autorizado por {fullName(sale.creditAuthorizedBy)}: {sale.creditNote}
+              </p>
+            )}
             <SaleReturnsList sale={sale} />
             {sale.status === 'CANCELLED' && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -209,6 +230,11 @@ function SaleDetailDialog({
             {cancelling && (
               <div className="grid gap-2 rounded-lg border border-red-200 p-3">
                 <ErrorAlert message={error} />
+                {Number(sale.creditAmount) > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Se anula también su deuda. Si el cliente ya abonó, ese efectivo sale de la caja.
+                  </p>
+                )}
                 <Field label="Motivo de la anulación" required>
                   <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus className="uppercase" maxLength={250} />
                 </Field>
@@ -314,6 +340,9 @@ export function SalesDayPage() {
               {data && data.summary.returnsCount > 0
                 ? `Vendido ${formatBs(data.summary.completedTotal)} − devuelto ${formatBs(data.summary.returnsTotal)}`
                 : 'Total vendido'}
+              {data && Number(data.summary.creditTotal) > 0 && (
+                <span className="block text-violet-700">A crédito {formatBs(data.summary.creditTotal)}</span>
+              )}
             </p>
           </div>
         </Card>
@@ -433,6 +462,9 @@ export function SalesDayPage() {
                   <td className="hidden px-3 py-2 lg:table-cell">{fullName(s.seller)}</td>
                   <td className={cn('px-3 py-2 text-right font-semibold tabular-nums', s.status === 'CANCELLED' && 'line-through')}>
                     {Number(s.total).toFixed(2)}
+                    {Number(s.creditAmount) > 0 && (
+                      <span className="block text-xs font-medium text-violet-700">A crédito: {formatBs(s.creditAmount)}</span>
+                    )}
                     {Number(s.returnedTotal) > 0 && (
                       <span className="block text-xs font-medium text-amber-700">Devuelto: {formatBs(s.returnedTotal)}</span>
                     )}

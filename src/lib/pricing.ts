@@ -110,5 +110,8 @@ export function resolve(
 export const money = (cents: number) => (cents / 100).toFixed(2);
 
 const bs = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Monto sin "Bs", para columnas que ya lo dicen en el título */
+export const formatAmount = (v: string | number | null | undefined) => bs.format(Number(v ?? 0));
+
 export const formatBs = (v: string | number | null | undefined) =>
   v === null || v === undefined || v === '' ? '—' : `Bs ${bs.format(Number(v))}`;

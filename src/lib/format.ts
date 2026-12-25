@@ -100,6 +100,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   SALE_CREATED: 'Registró una venta',
   SALE_CANCELLED: 'Anuló una venta',
   SALE_RETURNED: 'Registró una devolución',
+  CREDIT_SALE: 'Vendió a crédito',
+  CUSTOMER_PAYMENT: 'Registró un abono',
+  CREDIT_LIMIT_CHANGED: 'Cambió el crédito de un cliente',
   CASH_OPENED: 'Abrió caja',
   CASH_CLOSED: 'Cerró caja',
   CASH_MOVEMENT: 'Movió efectivo de caja',
@@ -115,6 +118,9 @@ export const AUDIT_ACTION_TONE: Record<string, string> = {
 };
 
 export const FIELD_LABELS: Record<string, string> = {
+  creditEnabled: 'Crédito',
+  creditLimit: 'Límite de crédito (Bs)',
+  creditDays: 'Días de plazo',
   username: 'Usuario',
   firstName: 'Nombre',
   lastName: 'Primer apellido',
@@ -191,6 +197,9 @@ const timeFmt = new Intl.DateTimeFormat('es-BO', {
 export function formatDateTime(value?: string | null) {
   return value ? dateTimeFmt.format(new Date(value)) : '—';
 }
+
+/** Fecha de calendario (YYYY-MM-DD…) → DD/MM/AAAA, sin pasar por la zona horaria */
+export const formatDay = (value?: string | null) => (value ? value.slice(0, 10).split('-').reverse().join('/') : '—');
 
 export function formatDate(value?: string | null) {
   return value ? dateFmt.format(new Date(value)) : '—';

@@ -17,6 +17,7 @@ import { PlusPricesPage } from '@/pages/prices/plus-prices-page';
 import { CashHistoryPage } from '@/pages/sales/cash-history-page';
 import { CashPage } from '@/pages/sales/cash-page';
 import { CustomersPage } from '@/pages/sales/customers-page';
+import { ReceivablesPage } from '@/pages/sales/receivables-page';
 import { NewSalePage } from '@/pages/sales/new-sale-page';
 import { SalesDayPage } from '@/pages/sales/sales-day-page';
 import { PricesPage } from '@/pages/prices/prices-page';
@@ -80,6 +81,7 @@ export function AppRoutes() {
             <Route path="ventas/nueva" element={<NewSalePage />} />
             <Route path="ventas" element={<SalesDayPage />} />
             <Route path="ventas/caja" element={<CashPage />} />
+            <Route path="ventas/cobranza" element={<ReceivablesPage />} />
           </Route>
           <Route element={<RequireRole roles={['ADMIN', 'BRANCH_ADMIN']} />}>
             <Route path="ventas/cajas" element={<CashHistoryPage />} />
