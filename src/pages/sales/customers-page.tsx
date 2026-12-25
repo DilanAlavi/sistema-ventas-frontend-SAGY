@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Pencil, Plus, Search } from 'lucide-react';
+import { HandCoins, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
+import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, PageHeader, Pagination, StatusBadge, Tag } from '@/components/common';
 import { useSuccessDialog } from '@/components/feedback/success-dialog';
 import { Button } from '@/components/ui/button';
@@ -18,13 +19,17 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { usePriceConfig } from '@/hooks/use-price-config';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { formatBs } from '@/lib/pricing';
 import type { Customer, Paginated } from '@/types';
+import { CreditTermsDialog } from './credit-components';
 import { CustomerFormDialog } from './customer-form-dialog';
 
 const ALL = 'all';
 
 export function CustomersPage() {
   const showSuccess = useSuccessDialog();
+  const isAdmin = useCurrentUser().role === 'ADMIN';
+  const [creditOf, setCreditOf] = useState<Customer | null>(null);
   const { data: config } = usePriceConfig();
   const [search, setSearch] = useState('');
   const [listId, setListId] = useState(ALL);
@@ -91,7 +96,8 @@ export function CustomersPage() {
               <th className="hidden px-3 py-2.5 font-medium sm:table-cell">CI / NIT</th>
               <th className="hidden px-3 py-2.5 font-medium md:table-cell">Celular</th>
               <th className="px-3 py-2.5 font-medium">Tipo</th>
-              <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Registrado</th>
+              <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Crédito</th>
+              <th className="hidden px-3 py-2.5 font-medium xl:table-cell">Registrado</th>
               <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Estado</th>
               <th className="w-10 px-3" />
             </tr>
@@ -100,7 +106,7 @@ export function CustomersPage() {
             {isLoading &&
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
-                  <td colSpan={7} className="px-4 py-2">
+                  <td colSpan={8} className="px-4 py-2">
                     <Skeleton className="h-8 w-full" />
                   </td>
                 </tr>
@@ -113,11 +119,19 @@ export function CustomersPage() {
                 <td className="px-3 py-2.5">
                   <Tag className="border-sky-200 bg-sky-50 text-sky-700">{c.priceList.name}</Tag>
                 </td>
-                <td className="hidden px-3 py-2.5 lg:table-cell">{formatDate(c.createdAt)}</td>
+                <td className="hidden px-3 py-2.5 lg:table-cell">
+                  {c.creditEnabled ? `${formatBs(c.creditLimit)} · ${c.creditDays} días` : '—'}
+                </td>
+                <td className="hidden px-3 py-2.5 xl:table-cell">{formatDate(c.createdAt)}</td>
                 <td className="hidden px-3 py-2.5 sm:table-cell">
                   <StatusBadge active={c.isActive} />
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                  {isAdmin && (
+                    <Button variant="ghost" size="icon-sm" onClick={() => setCreditOf(c)} aria-label="Crédito" title="Crédito del cliente">
+                      <HandCoins />
+                    </Button>
+                  )}
                   <Button variant="ghost" size="icon-sm" onClick={() => setDialog({ open: true, customer: c })} aria-label="Editar">
                     <Pencil />
                   </Button>
@@ -131,6 +145,7 @@ export function CustomersPage() {
           <Pagination page={data.page} totalPages={data.totalPages} total={data.total} pageSize={data.pageSize} onPageChange={setPage} />
         )}
       </Card>
+      <CreditTermsDialog customer={creditOf} onClose={() => setCreditOf(null)} />
       <CustomerFormDialog
         open={dialog.open}
         onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))}

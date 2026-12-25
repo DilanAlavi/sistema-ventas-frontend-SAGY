@@ -177,7 +177,10 @@ export type MovementType =
   | 'ADJUSTMENT'
   | 'TRANSFER_OUT'
   | 'TRANSFER_IN'
-  | 'TRANSFER_RETURN';
+  | 'TRANSFER_RETURN'
+  | 'SALE'
+  | 'SALE_CANCEL'
+  | 'RETURN';
 
 export type InventoryProduct = Pick<
   Product,
@@ -459,6 +462,9 @@ export interface Customer {
   priceListId: string;
   isActive: boolean;
   createdAt: string;
+  creditEnabled: boolean;
+  creditLimit: string;
+  creditDays: number;
   priceList: { id: string; name: string; isWholesale: boolean; isSpecial: boolean };
   /** Estados Plus del cliente */
   plusGroups?: { group: { name: string; isMain: boolean; products: { productId: string }[] } }[];
@@ -498,6 +504,27 @@ export interface SaleItem {
   quantity: number;
   unitPrice: string;
   subtotal: string;
+  returnedQuantity: number;
+}
+
+export interface SaleReturn {
+  id: string;
+  number: number;
+  reason: string;
+  total: string;
+  stockReturned: boolean;
+  createdAt: string;
+  user: UserSummary;
+  /** Caja de donde salió el efectivo (null: solo bajó la deuda) */
+  cashSession: { number: number } | null;
+  creditAmount: string;
+  items: {
+    id: string;
+    quantity: number;
+    unitPrice: string;
+    subtotal: string;
+    saleItem: Pick<SaleItem, 'productCode' | 'productName' | 'presentationName' | 'units'>;
+  }[];
 }
 
 export interface Sale {
@@ -512,6 +539,12 @@ export interface Sale {
   total: string;
   paid: string;
   change: string;
+  creditAmount: string;
+  /** Solo en el detalle: lo que falta pagar */
+  creditBalance?: string;
+  dueDate: string | null;
+  creditNote: string | null;
+  creditAuthorizedBy?: UserSummary | null;
   status: 'COMPLETED' | 'CANCELLED';
   stockDeducted: boolean;
   cancelReason: string | null;
@@ -521,7 +554,10 @@ export interface Sale {
   seller: UserSummary;
   cancelledBy?: UserSummary | null;
   items?: SaleItem[];
+  returns?: SaleReturn[];
+  returnedTotal: string;
   canCancel?: boolean;
+  canReturn?: boolean;
   _count?: { items: number };
 }
 
@@ -529,10 +565,118 @@ export type SalesListResponse = Paginated<Sale> & {
   summary: {
     completedCount: number;
     completedTotal: string;
+    returnsCount: number;
+    returnsTotal: string;
+    /** Vendido menos devuelto */
+    netTotal: string;
+    /** De lo vendido, cuánto fue a crédito */
+    creditTotal: string;
     cancelledCount: number;
     bySeller: { seller: UserSummary; count: number; total: string }[];
   };
 };
+
+export type CashMovementType = 'INCOME' | 'WITHDRAWAL' | 'REFUND' | 'CREDIT_PAYMENT';
+
+export interface CashMovement {
+  id: string;
+  type: CashMovementType;
+  amount: string;
+  reason: string;
+  createdAt: string;
+  user: UserSummary;
+}
+
+/** Turno de caja en el historial */
+export interface CashSessionRow {
+  id: string;
+  number: number;
+  status: 'OPEN' | 'CLOSED';
+  locationId: string;
+  openedAt: string;
+  closedAt: string | null;
+  openingAmount: string;
+  expectedAmount: string | null;
+  countedAmount: string | null;
+  difference: string | null;
+  closingNote: string | null;
+  adminNote: string | null;
+  adminNoteAt: string | null;
+  adminNoteBy: UserSummary | null;
+  location: LocationSummary;
+  user: UserSummary;
+}
+
+export interface CashSession extends CashSessionRow {
+  movements: CashMovement[];
+  summary: {
+    salesCount: number;
+    salesTotal: string;
+    creditSales?: string;
+    cancelledCount: number;
+    cancelledTotal: string;
+    refunds: string;
+    creditPayments: string;
+    income: string;
+    withdrawals: string;
+    expected: string;
+  };
+}
+
+export interface ReceivableRow {
+  id: string;
+  name: string;
+  documentNumber: string | null;
+  phone: string | null;
+  sales: number;
+  balance: string;
+  overdue: string;
+  daysLate: number;
+  lastPayment: { createdAt: string; amount: string } | null;
+}
+
+export type ReceivablesResponse = Paginated<ReceivableRow> & {
+  summary: { customers: number; balance: string; overdue: string };
+};
+
+/** Cuenta corriente de un cliente */
+export interface CustomerAccount {
+  customer: {
+    id: string;
+    name: string;
+    documentNumber: string | null;
+    phone: string | null;
+    priceList: string;
+    creditEnabled: boolean;
+    creditLimit: string;
+    creditDays: number;
+  };
+  balance: string;
+  overdue: string;
+  daysLate: number;
+  available: string;
+  debts: {
+    saleId: string;
+    number: number;
+    location: string;
+    createdAt: string;
+    dueDate: string;
+    credit: string;
+    balance: string;
+    daysLate: number;
+  }[];
+  statement: {
+    type: 'SALE' | 'PAYMENT' | 'RETURN' | 'CANCEL';
+    id: string;
+    date: string;
+    number: string;
+    detail: string;
+    location: string;
+    charge: string | null;
+    credit: string | null;
+    balance: string;
+  }[];
+}
 
 export interface PlusCustomer {
   id: string;

@@ -40,6 +40,7 @@ const TYPE_TONE: Record<string, string> = {
   TRANSFER_OUT: 'border-orange-200 bg-orange-50 text-orange-700',
   TRANSFER_IN: 'border-sky-200 bg-sky-50 text-sky-700',
   TRANSFER_RETURN: 'border-slate-200 bg-slate-100 text-slate-700',
+  RETURN: 'border-amber-200 bg-amber-50 text-amber-700',
 };
 
 /** Kardex: historial de todos los movimientos de stock */

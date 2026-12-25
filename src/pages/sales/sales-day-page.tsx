@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Eye, FileDown, Loader2, Receipt, Search, Settings2, TrendingUp, X } from 'lucide-react';
+import { Ban, Eye, FileDown, Loader2, Receipt, Search, Settings2, TrendingUp, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useCurrentUser } from '@/auth/auth-context';
 import { EmptyState, ErrorAlert, Field, PageHeader, Pagination, Tag } from '@/components/common';
@@ -26,10 +26,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/use-debounce';
 import { api, getErrorMessage } from '@/lib/api';
 import { downloadFromApi } from '@/lib/download';
-import { formatDateTime, formatTime, fullName } from '@/lib/format';
+import { formatDateTime, formatDay, formatTime, fullName } from '@/lib/format';
+import { isManager } from '@/lib/permissions';
 import { formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import type { Sale, SalesListResponse, SellingLocation } from '@/types';
+import { ReturnDialog, SaleReturnsList } from './return-components';
 
 const ALL = 'all';
 const PAGE_SIZE = 20;
@@ -83,7 +85,15 @@ function StockSetting() {
   );
 }
 
-function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose: () => void }) {
+function SaleDetailDialog({
+  saleId,
+  onClose,
+  onReturn,
+}: {
+  saleId: string | null;
+  onClose: () => void;
+  onReturn: (id: string) => void;
+}) {
   const queryClient = useQueryClient();
   const showSuccess = useSuccessDialog();
   const [cancelling, setCancelling] = useState(false);
@@ -105,6 +115,8 @@ function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose:
     mutationFn: async () => (await api.post<Sale>(`/sales/${saleId}/cancel`, { reason: reason.trim() })).data,
     onSuccess: async (s) => {
       await queryClient.invalidateQueries({ queryKey: ['sales'] });
+      await queryClient.invalidateQueries({ queryKey: ['cash'] });
+      await queryClient.invalidateQueries({ queryKey: ['receivables'] });
       onClose();
       showSuccess({ title: 'Venta anulada', description: `${saleNumber(s.number)} · ${formatBs(s.total)}` });
     },
@@ -159,6 +171,7 @@ function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose:
                       <td className="px-3 py-2 whitespace-nowrap">
                         <b>{i.quantity}</b> {i.presentationName}
                         {i.units > 1 && <span className="text-xs text-muted-foreground"> ({i.units})</span>}
+                        {i.returnedQuantity > 0 && <span className="block text-xs text-amber-700">Devuelto: {i.returnedQuantity}</span>}
                       </td>
                       <td className="px-3 py-2">
                         <p className="font-medium">{i.productName}</p>
@@ -181,7 +194,33 @@ function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose:
               <p className="flex justify-between text-muted-foreground">
                 <span>Cambio</span> <span>{formatBs(sale.change)}</span>
               </p>
+              {Number(sale.creditAmount) > 0 && (
+                <>
+                  <p className="flex justify-between font-semibold text-violet-700">
+                    <span>A crédito</span> <span>{formatBs(sale.creditAmount)}</span>
+                  </p>
+                  {sale.status === 'COMPLETED' && (
+                    <p className="flex justify-between text-violet-700">
+                      <span>Falta pagar</span> <span>{formatBs(sale.creditBalance ?? 0)}</span>
+                    </p>
+                  )}
+                  <p className="flex justify-between text-muted-foreground">
+                    <span>Vence</span> <span>{formatDay(sale.dueDate)}</span>
+                  </p>
+                </>
+              )}
+              {Number(sale.returnedTotal) > 0 && (
+                <p className="flex justify-between font-semibold text-amber-700">
+                  <span>Devuelto</span> <span>{formatBs(sale.returnedTotal)}</span>
+                </p>
+              )}
             </div>
+            {sale.creditAuthorizedBy && (
+              <p className="rounded-lg bg-violet-50 px-3 py-2 text-sm break-words text-violet-900">
+                Crédito autorizado por {fullName(sale.creditAuthorizedBy)}: {sale.creditNote}
+              </p>
+            )}
+            <SaleReturnsList sale={sale} />
             {sale.status === 'CANCELLED' && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
                 Anulada {sale.cancelledAt && formatDateTime(sale.cancelledAt)}
@@ -191,6 +230,11 @@ function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose:
             {cancelling && (
               <div className="grid gap-2 rounded-lg border border-red-200 p-3">
                 <ErrorAlert message={error} />
+                {Number(sale.creditAmount) > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Se anula también su deuda. Si el cliente ya abonó, ese efectivo sale de la caja.
+                  </p>
+                )}
                 <Field label="Motivo de la anulación" required>
                   <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus className="uppercase" maxLength={250} />
                 </Field>
@@ -200,20 +244,27 @@ function SaleDetailDialog({ saleId, onClose }: { saleId: string | null; onClose:
               <Button variant="outline" onClick={() => void downloadPdf(sale)}>
                 <FileDown /> Nota en PDF
               </Button>
-              {sale.canCancel &&
-                (cancelling ? (
-                  <Button
-                    variant="destructive"
-                    disabled={mutation.isPending}
-                    onClick={() => (reason.trim() ? mutation.mutate() : setError('Indica el motivo'))}
-                  >
-                    {mutation.isPending && <Loader2 className="animate-spin" />} Confirmar anulación
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                {sale.canReturn && !cancelling && (
+                  <Button variant="outline" onClick={() => onReturn(sale.id)}>
+                    <Undo2 /> Devolver
                   </Button>
-                ) : (
-                  <Button variant="ghost" className="text-destructive" onClick={() => setCancelling(true)}>
-                    <Ban /> Anular venta
-                  </Button>
-                ))}
+                )}
+                {sale.canCancel &&
+                  (cancelling ? (
+                    <Button
+                      variant="destructive"
+                      disabled={mutation.isPending}
+                      onClick={() => (reason.trim() ? mutation.mutate() : setError('Indica el motivo'))}
+                    >
+                      {mutation.isPending && <Loader2 className="animate-spin" />} Confirmar anulación
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" className="text-destructive" onClick={() => setCancelling(true)}>
+                      <Ban /> Anular venta
+                    </Button>
+                  ))}
+              </div>
             </DialogFooter>
           </>
         )}
@@ -231,6 +282,8 @@ export function SalesDayPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
+  const [returning, setReturning] = useState<string | null>(null);
+  const manager = isManager(user.role);
   const debounced = useDebounce(search);
 
   const { data: locations = [] } = useQuery({
@@ -263,13 +316,13 @@ export function SalesDayPage() {
     <>
       <PageHeader
         title={isToday ? 'Ventas del día' : 'Ventas'}
-        description={isAdmin ? 'Ventas de todas las sedes.' : `Ventas de ${user.location.name}.`}
+        description={isAdmin ? 'Ventas de todas las sedes.' : manager ? `Ventas de ${user.location.name}.` : 'Tus ventas de hoy.'}
         actions={isAdmin && <StockSetting />}
       />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Card className="flex-row items-center gap-4 p-4">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
             <Receipt className="size-5" />
           </div>
           <div>
@@ -278,16 +331,23 @@ export function SalesDayPage() {
           </div>
         </Card>
         <Card className="flex-row items-center gap-4 p-4">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
             <TrendingUp className="size-5" />
           </div>
           <div>
-            <p className="text-2xl font-semibold tabular-nums">{data ? formatBs(data.summary.completedTotal) : '—'}</p>
-            <p className="text-sm text-muted-foreground">Total vendido</p>
+            <p className="text-2xl font-semibold tabular-nums">{data ? formatBs(data.summary.netTotal) : '—'}</p>
+            <p className="text-sm text-muted-foreground">
+              {data && data.summary.returnsCount > 0
+                ? `Vendido ${formatBs(data.summary.completedTotal)} − devuelto ${formatBs(data.summary.returnsTotal)}`
+                : 'Total vendido'}
+              {data && Number(data.summary.creditTotal) > 0 && (
+                <span className="block text-violet-700">A crédito {formatBs(data.summary.creditTotal)}</span>
+              )}
+            </p>
           </div>
         </Card>
         <Card className="flex-row items-center gap-4 p-4">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-red-100 text-red-700">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
             <Ban className="size-5" />
           </div>
           <div>
@@ -297,7 +357,7 @@ export function SalesDayPage() {
         </Card>
       </div>
 
-      {data && data.summary.bySeller.length > 0 && (
+      {manager && data && data.summary.bySeller.length > 0 && (
         <Card className="mb-5 gap-2 p-4">
           <p className="text-sm font-semibold">Por vendedor</p>
           <div className="flex flex-wrap gap-2">
@@ -315,7 +375,9 @@ export function SalesDayPage() {
 
       <Card className="gap-0 overflow-hidden py-0">
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center">
-          <Input type="date" value={date} onChange={(e) => reset(setDate)(e.target.value || todayBolivia())} className="lg:w-44" />
+          {manager && (
+            <Input type="date" value={date} onChange={(e) => reset(setDate)(e.target.value || todayBolivia())} className="lg:w-44" />
+          )}
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={search} onChange={(e) => reset(setSearch)(e.target.value)} placeholder="Buscar por N° de venta, cliente o CI/NIT…" className="pl-9" />
@@ -400,12 +462,23 @@ export function SalesDayPage() {
                   <td className="hidden px-3 py-2 lg:table-cell">{fullName(s.seller)}</td>
                   <td className={cn('px-3 py-2 text-right font-semibold tabular-nums', s.status === 'CANCELLED' && 'line-through')}>
                     {Number(s.total).toFixed(2)}
+                    {Number(s.creditAmount) > 0 && (
+                      <span className="block text-xs font-medium text-violet-700">A crédito: {formatBs(s.creditAmount)}</span>
+                    )}
+                    {Number(s.returnedTotal) > 0 && (
+                      <span className="block text-xs font-medium text-amber-700">Devuelto: {formatBs(s.returnedTotal)}</span>
+                    )}
                   </td>
                   <td className="hidden px-3 py-2 sm:table-cell">
                     <StatusTag status={s.status} />
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-0.5">
+                      {manager && s.status === 'COMPLETED' && Number(s.returnedTotal) < Number(s.total) && (
+                        <Button variant="ghost" size="icon-sm" onClick={() => setReturning(s.id)} aria-label="Devolver" title="Devolver productos">
+                          <Undo2 />
+                        </Button>
+                      )}
                       <Button variant="ghost" size="icon-sm" onClick={() => void downloadPdf(s)} aria-label="Descargar PDF" title="Descargar nota (PDF)">
                         <FileDown />
                       </Button>
@@ -425,7 +498,15 @@ export function SalesDayPage() {
         )}
       </Card>
 
-      <SaleDetailDialog saleId={selected} onClose={() => setSelected(null)} />
+      <SaleDetailDialog
+        saleId={selected}
+        onClose={() => setSelected(null)}
+        onReturn={(id) => {
+          setSelected(null);
+          setReturning(id);
+        }}
+      />
+      <ReturnDialog saleId={returning} onClose={() => setReturning(null)} />
     </>
   );
 }

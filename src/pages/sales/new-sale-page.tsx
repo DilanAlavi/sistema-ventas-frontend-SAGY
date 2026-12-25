@@ -1,9 +1,11 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
   FileDown,
+  HandCoins,
   Loader2,
+  LockOpen,
   Minus,
   Plus,
   ScanBarcode,
@@ -32,13 +34,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useCurrentCash } from '@/hooks/use-current-cash';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePriceConfig } from '@/hooks/use-price-config';
 import { api, getErrorMessage } from '@/lib/api';
 import { downloadFromApi } from '@/lib/download';
+import { formatDay } from '@/lib/format';
 import { formatBs } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
-import type { CatalogItem, CatalogResponse, Customer, EffectivePresentation, Sale, SellingLocation } from '@/types';
+import type { CatalogItem, CatalogResponse, Customer, CustomerAccount, EffectivePresentation, Sale, SellingLocation } from '@/types';
+import { OpenCashDialog } from './cash-components';
 import { CustomerPicker } from './customer-picker';
 
 interface Line {
@@ -64,10 +69,15 @@ function allowedPresentations(p: CatalogItem, priceOf: PriceOf, isWholesale: boo
 
 export function NewSalePage() {
   const user = useCurrentUser();
+  const queryClient = useQueryClient();
+  const { data: cash } = useCurrentCash();
+  const [openingCash, setOpeningCash] = useState(false);
   const [locationId, setLocationId] = useState('');
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [paid, setPaid] = useState('');
+  const [onCredit, setOnCredit] = useState(false);
+  const [creditNote, setCreditNote] = useState('');
   const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -81,10 +91,12 @@ export function NewSalePage() {
     queryFn: async () => (await api.get<SellingLocation[]>('/sales/locations')).data,
   });
   useEffect(() => {
-    if (!locationId && locations.length) {
+    // Con caja abierta se vende en la sede de esa caja
+    if (cash) return setLocationId(cash.locationId);
+    if (cash === null && !locationId && locations.length) {
       setLocationId(locations.find((l) => l.id === user.locationId)?.id ?? locations[0].id);
     }
-  }, [locations, locationId, user.locationId]);
+  }, [cash, locations, locationId, user.locationId]);
   const location = locations.find((l) => l.id === locationId);
 
   const { data: defaultList } = useQuery({
@@ -207,7 +219,29 @@ export function NewSalePage() {
   }, [lines, priceOf, listId]);
   const totalCents = priced.reduce((s, l) => s + l.subtotalCents, 0);
   const paidCents = toCents(paid || '0');
-  const changeCents = paidCents - totalCents;
+  // A crédito: lo que no paga ahora queda como deuda
+  const { data: account } = useQuery({
+    queryKey: ['receivables', 'account', customer?.id],
+    queryFn: async () => (await api.get<CustomerAccount>(`/receivables/${customer!.id}`)).data,
+    enabled: !!customer,
+  });
+  const canCredit = !!customer && !!account?.customer.creditEnabled;
+  const credit = onCredit && canCredit;
+  const creditCents = credit ? Math.max(0, totalCents - paidCents) : 0;
+  const creditBlock =
+    credit && account
+      ? Number(account.overdue) > 0
+        ? `Tiene deudas vencidas por ${formatBs(account.overdue)}.`
+        : creditCents > toCents(account.available)
+          ? `Supera su límite: disponible ${formatBs(account.available)}.`
+          : null
+      : null;
+  const pickCustomer = (c: Customer | null) => {
+    setCustomer(c);
+    setOnCredit(false);
+    setCreditNote('');
+  };
+  const changeCents = paidCents - (totalCents - creditCents);
   const invalidLine = priced.find((l) => !l.price);
 
   const mutation = useMutation({
@@ -217,6 +251,7 @@ export function NewSalePage() {
           locationId,
           customerId: customer?.id ?? null,
           paid: paidCents / 100,
+          ...(creditCents ? { credit: creditCents / 100, creditNote: (creditBlock && creditNote.trim()) || null } : {}),
           items: lines.map((l) => ({ productId: l.product.id, presentationId: l.presentationId, quantity: l.quantity })),
         })
       ).data,
@@ -224,18 +259,29 @@ export function NewSalePage() {
       setDone(sale);
       setLines([]);
       setPaid('');
-      setCustomer(null);
+      pickCustomer(null);
       setError(null);
       setNotice(null);
+      void queryClient.invalidateQueries({ queryKey: ['cash'] });
+      void queryClient.invalidateQueries({ queryKey: ['receivables'] });
     },
-    onError: (e) => setError(getErrorMessage(e, 'No se pudo registrar la venta')),
+    onError: (e) => {
+      setError(getErrorMessage(e, 'No se pudo registrar la venta'));
+      // Puede haberse cerrado la caja o cambiado la deuda en otra pestaña
+      void queryClient.invalidateQueries({ queryKey: ['cash'] });
+      void queryClient.invalidateQueries({ queryKey: ['receivables'] });
+    },
   });
 
   const charge = () => {
     setError(null);
     if (lines.length === 0) return setError('Agrega al menos un producto');
     if (invalidLine) return setError(`${invalidLine.product.code}: sin precio para ${listName}`);
-    if (paidCents < totalCents) return setError('El monto recibido no alcanza el total');
+    if (credit && creditCents === 0) return setError('El cliente paga todo ahora: elige Efectivo');
+    if (creditBlock && user.role !== 'ADMIN') return setError(`${creditBlock} Solo el Administrador puede autorizar esta venta.`);
+    if (creditBlock && !creditNote.trim()) return setError(`${creditBlock} Escribe una nota para autorizarla.`);
+    if (!credit && paidCents < totalCents) return setError('El monto recibido no alcanza el total');
+    if (cash === null) return setOpeningCash(true);
     mutation.mutate();
   };
 
@@ -245,7 +291,7 @@ export function NewSalePage() {
         title="Nueva venta"
         description={location ? `${location.name} · zona ${location.priceZone?.name ?? '—'}` : 'Cargando sede…'}
         actions={
-          locations.length > 1 && (
+          locations.length > 1 && !cash && (
             <Select
               value={locationId}
               onValueChange={(v) => {
@@ -275,12 +321,22 @@ export function NewSalePage() {
         </p>
       )}
 
+      {cash === null && locations.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p>No tienes una caja abierta. Ábrela para poder cobrar.</p>
+          <Button size="sm" onClick={() => setOpeningCash(true)}>
+            <LockOpen /> Abrir caja
+          </Button>
+        </div>
+      )}
+      <OpenCashDialog open={openingCash} onOpenChange={setOpeningCash} locationId={locationId} onOpened={() => setError(null)} />
+
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           {/* Cliente */}
           <Card className="gap-2 p-4">
             <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Cliente</p>
-            <CustomerPicker customer={customer} onChange={setCustomer} defaultListName={defaultList?.name ?? 'MENOR 1'} />
+            <CustomerPicker customer={customer} onChange={pickCustomer} defaultListName={defaultList?.name ?? 'MENOR 1'} />
             {!customer && (
               <p className="text-xs text-muted-foreground">
                 Sin cliente: se vende a <b>CLIENTE GENERAL</b> con precio <b>{defaultList?.name}</b>.
@@ -466,9 +522,27 @@ export function NewSalePage() {
                 <p className="text-3xl font-bold tabular-nums">{formatBs(totalCents / 100)}</p>
               </div>
             </div>
+            {canCredit && (
+              <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Forma de pago">
+                {[false, true].map((v) => (
+                  <Button
+                    key={String(v)}
+                    variant={credit === v ? 'default' : 'outline'}
+                    aria-pressed={credit === v}
+                    onClick={() => {
+                      setOnCredit(v);
+                      setPaid('');
+                      setError(null);
+                    }}
+                  >
+                    {v ? <HandCoins /> : <Wallet />} {v ? 'A crédito' : 'Efectivo'}
+                  </Button>
+                ))}
+              </div>
+            )}
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-sm font-medium">
-                <Wallet className="size-4" /> Recibido en efectivo
+                <Wallet className="size-4" /> {credit ? 'Paga ahora en efectivo (opcional)' : 'Recibido en efectivo'}
               </label>
               <Input
                 inputMode="decimal"
@@ -477,7 +551,7 @@ export function NewSalePage() {
                 placeholder="0.00"
                 className="h-12 text-right text-xl font-semibold tabular-nums"
               />
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className={cn('grid grid-cols-4 gap-1.5', credit && 'hidden')}>
                 <Button size="sm" variant="outline" onClick={() => setPaid((totalCents / 100).toFixed(2))}>
                   Exacto
                 </Button>
@@ -488,8 +562,38 @@ export function NewSalePage() {
                 ))}
               </div>
             </div>
+            {credit && account && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between rounded-lg bg-violet-50 px-3 py-2.5 text-violet-800">
+                  <span className="text-sm font-medium">Queda a crédito</span>
+                  <span className="text-xl font-bold tabular-nums">{formatBs(creditCents / 100)}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Debe {formatBs(account.balance)} · disponible {formatBs(account.available)} de {formatBs(account.customer.creditLimit)} · plazo{' '}
+                  {account.customer.creditDays} días
+                </p>
+                {creditBlock && (
+                  <div className="space-y-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                    <p>
+                      {creditBlock} {user.role !== 'ADMIN' && 'Solo el Administrador puede autorizar esta venta.'}
+                    </p>
+                    {user.role === 'ADMIN' && (
+                      <Input
+                        value={creditNote}
+                        onChange={(e) => setCreditNote(e.target.value)}
+                        placeholder="Nota para autorizarla"
+                        aria-label="Nota para autorizar el crédito"
+                        maxLength={250}
+                        className="bg-white text-foreground uppercase"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             <div
               className={cn(
+                credit && changeCents <= 0 && 'hidden',
                 'flex items-center justify-between rounded-lg px-3 py-2.5',
                 paid && changeCents < 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800',
               )}
@@ -499,9 +603,9 @@ export function NewSalePage() {
             </div>
             <Button size="lg" className="h-12 text-base" onClick={charge} disabled={mutation.isPending || lines.length === 0}>
               {mutation.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-              Cobrar {totalCents > 0 && formatBs(totalCents / 100)}
+              {credit ? 'Vender a crédito' : 'Cobrar'} {totalCents > 0 && formatBs(totalCents / 100)}
             </Button>
-            <p className="text-center text-[11px] text-muted-foreground">Pago en efectivo · los precios no se pueden modificar</p>
+            <p className="text-center text-[11px] text-muted-foreground">Los precios no se pueden modificar</p>
           </Card>
         </div>
       </div>
@@ -523,7 +627,14 @@ export function NewSalePage() {
                 <p className="pt-2 text-foreground">
                   Total <b>{formatBs(done.total)}</b> · Recibido {formatBs(done.paid)}
                 </p>
-                <p className="text-2xl font-bold text-emerald-700">Cambio {formatBs(done.change)}</p>
+                {Number(done.creditAmount) > 0 ? (
+                  <p className="text-xl font-bold text-violet-700">
+                    A crédito {formatBs(done.creditAmount)}
+                    <span className="block text-sm font-normal text-muted-foreground">Vence {formatDay(done.dueDate)}</span>
+                  </p>
+                ) : (
+                  <p className="text-2xl font-bold text-emerald-700">Cambio {formatBs(done.change)}</p>
+                )}
               </div>
             </DialogDescription>
           )}

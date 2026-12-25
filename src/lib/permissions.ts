@@ -1,4 +1,4 @@
-import type { Role, User } from '@/types';
+import type { PriceList, Role, User } from '@/types';
 
 /** Usuarios logueados que pueden entrar a la gestión de la empresa */
 export const MANAGER_ROLES: Role[] = ['ADMIN', 'BRANCH_ADMIN'];
@@ -22,6 +22,23 @@ export function canEditUser(actor: User, target: User) {
     target.locationId === actor.locationId &&
     (target.role === 'SELLER' || target.role === 'INVENTORY')
   );
+}
+
+/** Misma regla que el backend: tipos de cliente que el usuario puede asignar */
+export function assignablePriceLists(role: Role, lists: PriceList[]) {
+  const byId = new Map(lists.map((l) => [l.id, l]));
+  const givesWholesale = (l: PriceList) => {
+    const seen = new Set<string>();
+    let cur: PriceList | undefined = l;
+    while (cur && !seen.has(cur.id)) {
+      if (cur.isWholesale) return true;
+      seen.add(cur.id);
+      cur = cur.fallbackListId ? byId.get(cur.fallbackListId) : undefined;
+    }
+    return false;
+  };
+  // PLUS no es un tipo de cliente: se da en Precios → Precios Plus
+  return lists.filter((l) => l.isActive && !l.isSpecial && (isManager(role) || !givesWholesale(l)));
 }
 
 /** Crear, editar e importar productos, categorías y marcas */
