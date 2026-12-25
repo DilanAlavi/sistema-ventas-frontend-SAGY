@@ -1,6 +1,7 @@
 import {
   CalendarCheck,
   ChartColumn,
+  FileText,
   History,
   Wallet,
   CirclePlus,
@@ -96,6 +97,7 @@ export const NAV: NavEntry[] = [
     children: [
       { label: 'Nueva venta', to: '/ventas/nueva', icon: CirclePlus, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
       { label: 'Ventas del día', to: '/ventas', icon: CalendarCheck, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
+      { label: 'Cotizaciones', to: '/ventas/cotizaciones', icon: FileText, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
       { label: 'Caja', to: '/ventas/caja', icon: Wallet, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
       { label: 'Historial de cajas', to: '/ventas/cajas', icon: History, roles: ['ADMIN', 'BRANCH_ADMIN'] },
       { label: 'Cuentas por cobrar', to: '/ventas/cobranza', icon: HandCoins, roles: ['ADMIN', 'BRANCH_ADMIN', 'SELLER'] },
@@ -134,11 +136,15 @@ export function visibleNav(role: Role): NavEntry[] {
   });
 }
 
+/** Opción del menú a la que pertenece la página (Nueva cotización está dentro de Cotizaciones) */
+export const navPath = (pathname: string) =>
+  pathname === '/ventas/cotizaciones/nueva' ? '/ventas/cotizaciones' : pathname;
+
 /** Título de la sección actual (para la barra superior) */
 export function titleForPath(pathname: string): string {
   for (const entry of NAV) {
     const items = isGroup(entry) ? entry.children : [entry];
-    const match = items.find((i) => i.to === pathname);
+    const match = items.find((i) => i.to === navPath(pathname));
     if (match) return isGroup(entry) ? `${entry.label} / ${match.label}` : match.label;
   }
   return '';

@@ -498,6 +498,56 @@ export interface SellingLocation extends LocationSummary {
   priceZone: { id: string; name: string } | null;
 }
 
+export type QuoteState = 'VALID' | 'EXPIRED' | 'CONVERTED' | 'CANCELLED';
+
+export interface QuoteItem {
+  id: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  presentationId: string;
+  presentationName: string;
+  units: number;
+  quantity: number;
+  unitPrice: string;
+  subtotal: string;
+}
+
+export interface Quote {
+  id: string;
+  number: number;
+  customerId: string | null;
+  customerName: string;
+  customerDocument: string | null;
+  phone: string | null;
+  priceListName: string;
+  validUntil: string;
+  state: QuoteState;
+  total: string;
+  note: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  location: { id: string; name: string };
+  user: UserSummary;
+  /** Venta en la que se convirtió */
+  sale: { id: string; number: number; createdAt: string } | null;
+  // Solo en el detalle
+  cancelledBy?: UserSummary | null;
+  items?: QuoteItem[];
+  canConvert?: boolean;
+  canCancel?: boolean;
+  _count?: { items: number };
+}
+
+/** Cotización lista para la caja, con los precios de hoy */
+export interface QuoteCart {
+  quote: Quote;
+  /** null si no tiene cliente registrado o está desactivado */
+  customer: Customer | null;
+  products: Omit<CatalogItem, 'exactMatch'>[];
+}
+
 export interface SaleItem {
   id: string;
   productId: string;
@@ -559,6 +609,7 @@ export interface Sale {
   cancelledBy?: UserSummary | null;
   items?: SaleItem[];
   returns?: SaleReturn[];
+  quote?: { id: string; number: number } | null;
   returnedTotal: string;
   canCancel?: boolean;
   canReturn?: boolean;

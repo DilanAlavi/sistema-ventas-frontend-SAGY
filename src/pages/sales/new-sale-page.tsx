@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/auth-context';
 import { CameraScanButton } from '@/components/barcode/camera-scanner';
 import { ProductThumb } from '@/components/files/product-thumb';
@@ -42,10 +43,12 @@ import { api, getErrorMessage } from '@/lib/api';
 import { downloadFromApi } from '@/lib/download';
 import { formatDay } from '@/lib/format';
 import { formatBs } from '@/lib/pricing';
+import { lineKey, quoteNumber, quotedPrices } from '@/lib/quotes';
 import { cn } from '@/lib/utils';
-import type { CatalogItem, CatalogResponse, Customer, CustomerAccount, EffectivePresentation, Sale, SellingLocation } from '@/types';
+import type { CatalogItem, CatalogResponse, Customer, CustomerAccount, EffectivePresentation, Quote, QuoteCart, Sale, SellingLocation } from '@/types';
 import { OpenCashDialog } from './cash-components';
 import { CustomerPicker } from './customer-picker';
+import { QuoteFields, QuoteSavedDialog, QuoteSourceCard, type QuoteForm } from './quote-panels';
 
 interface Line {
   key: string;
@@ -53,6 +56,9 @@ interface Line {
   presentationId: string;
   quantity: number;
 }
+
+const GENERIC_CUSTOMER = 'CLIENTE GENERAL';
+const EMPTY_QUOTE: QuoteForm = { name: '', phone: '', days: '7', note: '' };
 
 const toCents = (v: string | null | undefined) => (v ? Math.round(Number(v) * 100) : 0);
 const saleNumber = (n: number) => `VTA-${String(n).padStart(6, '0')}`;
@@ -68,10 +74,26 @@ function allowedPresentations(p: CatalogItem, priceOf: PriceOf, isWholesale: boo
   });
 }
 
+/** Caja. Con ?cotizacion=… cobra esa cotización */
 export function NewSalePage() {
+  const id = useSearchParams()[0].get('cotizacion');
+  return <SaleScreen key={id ?? 'nueva'} mode="sale" sourceId={id} />;
+}
+
+/** La misma pantalla, pero guarda una cotización. Con ?copiar=… empieza con los productos de otra */
+export function NewQuotePage() {
+  const id = useSearchParams()[0].get('copiar');
+  return <SaleScreen key={id ?? 'nueva'} mode="quote" sourceId={id} />;
+}
+
+function SaleScreen({ mode, sourceId }: { mode: 'sale' | 'quote'; sourceId: string | null }) {
+  const quoting = mode === 'quote';
   const user = useCurrentUser();
   const queryClient = useQueryClient();
-  const { data: cash } = useCurrentCash();
+  const [, setUrl] = useSearchParams();
+  const { data: currentCash } = useCurrentCash();
+  // Cotizar no necesita caja
+  const cash = quoting ? null : currentCash;
   const [openingCash, setOpeningCash] = useState(false);
   const [locationId, setLocationId] = useState('');
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -84,6 +106,10 @@ export function NewSalePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Sale | null>(null);
+  const [quoteForm, setQuoteForm] = useState(EMPTY_QUOTE);
+  const [savedQuote, setSavedQuote] = useState<Quote | null>(null);
+  const [keepQuoted, setKeepQuoted] = useState(true);
+  const loaded = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const debounced = useDebounce(term, 250);
 
@@ -94,10 +120,57 @@ export function NewSalePage() {
   useEffect(() => {
     // Con caja abierta se vende en la sede de esa caja
     if (cash) return setLocationId(cash.locationId);
-    if (cash === null && !locationId && locations.length) {
+    if (cash === null && !sourceId && !locationId && locations.length) {
       setLocationId(locations.find((l) => l.id === user.locationId)?.id ?? locations[0].id);
     }
-  }, [cash, locations, locationId, user.locationId]);
+  }, [cash, sourceId, locations, locationId, user.locationId]);
+
+  // Cotización que se cobra o se copia, con los productos a precio de hoy
+  const { data: cart, error: cartError } = useQuery({
+    queryKey: ['quotes', 'cart', sourceId],
+    queryFn: async () => (await api.get<QuoteCart>(`/quotes/${sourceId}/cart`)).data,
+    enabled: !!sourceId,
+    gcTime: 0,
+  });
+  const source = quoting ? undefined : cart?.quote;
+  const blocked =
+    source && !done
+      ? source.state === 'CONVERTED'
+        ? `${quoteNumber(source.number)} ya se convirtió en venta.`
+        : source.state === 'CANCELLED'
+          ? `${quoteNumber(source.number)} está anulada.`
+          : cash && cash.locationId !== source.location.id
+            ? `${quoteNumber(source.number)} es de ${source.location.name}: para cobrarla abre una caja en esa sede.`
+            : null
+      : null;
+  useEffect(() => {
+    if (!cart || loaded.current || blocked || cash === undefined) return;
+    loaded.current = true;
+    const { quote, products } = cart;
+    const missing: string[] = [];
+    const next: Line[] = [];
+    for (const i of quote.items ?? []) {
+      const product = products.find((p) => p.id === i.productId);
+      if (product?.presentations.some((x) => x.id === i.presentationId))
+        next.push({ key: i.id, product: { ...product, exactMatch: false }, presentationId: i.presentationId, quantity: i.quantity });
+      else missing.push(`${i.productName} (${i.presentationName})`);
+    }
+    setLocationId(quote.location.id);
+    setCustomer(cart.customer);
+    setLines(next);
+    if (quoting)
+      setQuoteForm({
+        ...EMPTY_QUOTE,
+        name: quote.customerId || quote.customerName === GENERIC_CUSTOMER ? '' : quote.customerName,
+        phone: quote.phone ?? '',
+        note: quote.note ?? '',
+      });
+    const notes = [
+      missing.length > 0 && `Ya no se venden y se quitaron: ${missing.join(', ')}.`,
+      quote.customerId && !cart.customer && `El cliente ${quote.customerName} está desactivado.`,
+    ].filter(Boolean);
+    if (notes.length) setNotice(notes.join(' '));
+  }, [cart, blocked, cash, quoting]);
   const location = locations.find((l) => l.id === locationId);
 
   const { data: defaultList } = useQuery({
@@ -198,7 +271,14 @@ export function NewSalePage() {
   const update = (key: string, patch: Partial<Line>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
+  // Al cobrar una cotización: los precios que se ofrecieron, solo a ese cliente y si sigue vigente
+  const sameCustomer = !source || (customer?.id ?? null) === source.customerId;
+  const keeping = !!source && source.state === 'VALID' && sameCustomer && keepQuoted;
+
   const priced = useMemo(() => {
+    const quoted = source
+      ? quotedPrices(source, lines.map((l) => ({ productId: l.product.id, presentationId: l.presentationId, quantity: l.quantity })))
+      : new Map<string, number>();
     // Piezas de cada producto en la venta (para el precio por cantidad)
     const units = new Map<string, number>();
     for (const l of lines) {
@@ -213,18 +293,26 @@ export function NewSalePage() {
         pres && price && !isPlusPrice(l.product, pres)
           ? (pres.tiers?.[listId] ?? []).filter((t) => t.minUnits <= (units.get(l.product.id) ?? 0)).at(-1)
           : undefined;
-      const unitCents = toCents(tier?.amount ?? price?.amount);
-      return { ...l, pres, price, tier, unitCents, subtotalCents: unitCents * l.quantity };
+      const todayCents = toCents(tier?.amount ?? price?.amount);
+      const quotedCents = quoted.get(lineKey({ productId: l.product.id, presentationId: l.presentationId }));
+      const unitCents = keeping && quotedCents !== undefined ? quotedCents : todayCents;
+      return { ...l, pres, price, tier, todayCents, quotedCents, unitCents, subtotalCents: unitCents * l.quantity };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, priceOf, listId]);
+  }, [lines, priceOf, listId, source, keeping]);
   const totalCents = priced.reduce((s, l) => s + l.subtotalCents, 0);
+  const priceChanges = priced.flatMap((l) =>
+    l.price && l.quotedCents !== undefined && l.quotedCents !== l.todayCents
+      ? [{ key: l.key, label: `${l.product.name} (${l.pres?.name})`, quoted: l.quotedCents, today: l.todayCents }]
+      : [],
+  );
+  const sumBy = (cents: (l: (typeof priced)[number]) => number) => priced.reduce((s, l) => s + cents(l) * l.quantity, 0);
   const paidCents = toCents(paid || '0');
   // A crédito: lo que no paga ahora queda como deuda
   const { data: account } = useQuery({
     queryKey: ['receivables', 'account', customer?.id],
     queryFn: async () => (await api.get<CustomerAccount>(`/receivables/${customer!.id}`)).data,
-    enabled: !!customer,
+    enabled: !!customer && !quoting,
   });
   const canCredit = !!customer && !!account?.customer.creditEnabled;
   const credit = onCredit && canCredit;
@@ -241,6 +329,7 @@ export function NewSalePage() {
     setCustomer(c);
     setOnCredit(false);
     setCreditNote('');
+    if (quoting) setQuoteForm((f) => ({ ...f, phone: c?.phone ?? '' }));
   };
   const changeCents = paidCents - (totalCents - creditCents);
   const invalidLine = priced.find((l) => !l.price);
@@ -253,6 +342,7 @@ export function NewSalePage() {
           customerId: customer?.id ?? null,
           paid: paidCents / 100,
           ...(creditCents ? { credit: creditCents / 100, creditNote: (creditBlock && creditNote.trim()) || null } : {}),
+          ...(source ? { quoteId: source.id, keepQuotedPrices: keeping } : {}),
           items: lines.map((l) => ({ productId: l.product.id, presentationId: l.presentationId, quantity: l.quantity })),
         })
       ).data,
@@ -265,19 +355,59 @@ export function NewSalePage() {
       setNotice(null);
       void queryClient.invalidateQueries({ queryKey: ['cash'] });
       void queryClient.invalidateQueries({ queryKey: ['receivables'] });
+      if (source) void queryClient.invalidateQueries({ queryKey: ['quotes'] });
     },
     onError: (e) => {
       setError(getErrorMessage(e, 'No se pudo registrar la venta'));
       // Puede haberse cerrado la caja o cambiado la deuda en otra pestaña
       void queryClient.invalidateQueries({ queryKey: ['cash'] });
       void queryClient.invalidateQueries({ queryKey: ['receivables'] });
+      if (source) void queryClient.invalidateQueries({ queryKey: ['quotes'] });
     },
   });
 
+  const saveQuote = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post<Quote>('/quotes', {
+          locationId,
+          customerId: customer?.id ?? null,
+          customerName: customer ? null : quoteForm.name.trim() || null,
+          phone: quoteForm.phone || null,
+          validDays: Number(quoteForm.days),
+          note: quoteForm.note.trim() || null,
+          items: lines.map((l) => ({ productId: l.product.id, presentationId: l.presentationId, quantity: l.quantity })),
+        })
+      ).data,
+    onSuccess: (quote) => {
+      setSavedQuote(quote);
+      setLines([]);
+      setCustomer(null);
+      setQuoteForm(EMPTY_QUOTE);
+      setNotice(null);
+      void queryClient.invalidateQueries({ queryKey: ['quotes', 'list'] });
+    },
+    onError: (e) => setError(getErrorMessage(e, 'No se pudo guardar la cotización')),
+  });
+
+  /** Empezar otra desde cero */
+  const startOver = () => {
+    setDone(null);
+    setSavedQuote(null);
+    if (sourceId) setUrl({}, { replace: true });
+    else setTimeout(() => searchRef.current?.focus(), 100);
+  };
+
   const charge = () => {
     setError(null);
+    if (blocked) return;
     if (lines.length === 0) return setError('Agrega al menos un producto');
     if (invalidLine) return setError(`${invalidLine.product.code}: sin precio para ${listName}`);
+    if (quoting) {
+      if (quoteForm.phone && quoteForm.phone.length < 7) return setError('El celular debe tener 7 u 8 dígitos');
+      if (!(Number(quoteForm.days) >= 1 && Number(quoteForm.days) <= 90)) return setError('La vigencia va de 1 a 90 días');
+      return saveQuote.mutate();
+    }
     if (credit && creditCents === 0) return setError('El cliente paga todo ahora: elige Efectivo');
     if (creditBlock && user.role !== 'ADMIN') return setError(`${creditBlock} Solo el Administrador puede autorizar esta venta.`);
     if (creditBlock && !creditNote.trim()) return setError(`${creditBlock} Escribe una nota para autorizarla.`);
@@ -289,14 +419,14 @@ export function NewSalePage() {
   return (
     <>
       <PageHeader
-        title="Nueva venta"
+        title={quoting ? 'Nueva cotización' : 'Nueva venta'}
         description={location ? `${location.name} · zona ${location.priceZone?.name ?? '—'}` : 'Cargando sede…'}
         actions={
-          locations.length > 1 && !cash && (
+          locations.length > 1 && !cash && !source && (
             <Select
               value={locationId}
               onValueChange={(v) => {
-                if (lines.length && !window.confirm('Cambiar de sede cambia los precios. ¿Vaciar la venta actual?')) return;
+                if (lines.length && !window.confirm('Cambiar de sede cambia los precios. ¿Vaciar los productos?')) return;
                 setLines([]);
                 setLocationId(v);
               }}
@@ -322,7 +452,7 @@ export function NewSalePage() {
         </p>
       )}
 
-      {cash === null && locations.length > 0 && (
+      {!quoting && cash === null && locations.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <p>No tienes una caja abierta. Ábrela para poder cobrar.</p>
           <Button size="sm" onClick={() => setOpeningCash(true)}>
@@ -332,15 +462,41 @@ export function NewSalePage() {
       )}
       <OpenCashDialog open={openingCash} onOpenChange={setOpeningCash} locationId={locationId} onOpened={() => setError(null)} />
 
+      {(blocked || cartError) && (
+        <div className="mb-4">
+          <ErrorAlert message={blocked ?? getErrorMessage(cartError)} />
+        </div>
+      )}
+      {source && !blocked && !done && lines.length > 0 && (
+        <QuoteSourceCard
+          quote={source}
+          sameCustomer={sameCustomer}
+          changes={priceChanges}
+          keep={keepQuoted}
+          onKeep={setKeepQuoted}
+          totals={{ quoted: sumBy((l) => l.quotedCents ?? l.todayCents), today: sumBy((l) => l.todayCents) }}
+        />
+      )}
+
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           {/* Cliente */}
           <Card className="gap-2 p-4">
             <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Cliente</p>
             <CustomerPicker customer={customer} onChange={pickCustomer} defaultListName={defaultList?.name ?? 'MENOR 1'} />
+            {!customer && quoting && (
+              <Input
+                value={quoteForm.name}
+                onChange={(e) => setQuoteForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="O escribe solo el nombre (opcional)"
+                aria-label="Nombre del cliente sin registrar"
+                maxLength={120}
+                className="uppercase placeholder:normal-case"
+              />
+            )}
             {!customer && (
               <p className="text-xs text-muted-foreground">
-                Sin cliente: se vende a <b>CLIENTE GENERAL</b> con precio <b>{defaultList?.name}</b>.
+                Sin cliente registrado: {quoting ? 'se cotiza' : 'se vende'} a <b>{GENERIC_CUSTOMER}</b> con precio <b>{defaultList?.name}</b>.
               </p>
             )}
           </Card>
@@ -416,7 +572,7 @@ export function NewSalePage() {
             {priced.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-14 text-center text-muted-foreground">
                 <ShoppingCart className="size-10" />
-                <p className="text-sm">Busca o escanea productos para empezar la venta.</p>
+                <p className="text-sm">Busca o escanea productos para empezar la {quoting ? 'cotización' : 'venta'}.</p>
               </div>
             ) : (
               <ul className="divide-y">
@@ -487,12 +643,18 @@ export function NewSalePage() {
                         </div>
                         <div className="text-right">
                           <p className="text-xs text-muted-foreground">{l.price ? `${l.quantity} × ${(l.unitCents / 100).toFixed(2)}` : 'sin precio'}
-                            {l.tier && (
+                            {l.tier && l.unitCents === l.todayCents && (
                               <span className="ml-1 text-emerald-700" title={`Antes ${l.price?.amount}`}>
                                 · por cantidad (desde {l.tier.minUnits} pzas)
                               </span>
                             )}
                           </p>
+                          {keeping && l.quotedCents !== undefined && l.quotedCents !== l.todayCents && (
+                            <p className="text-xs text-sky-700">precio cotizado</p>
+                          )}
+                          {keeping && l.quotedCents === undefined && source?.items?.some((i) => i.productId === l.product.id) && (
+                            <p className="text-xs text-amber-700">distinto a lo cotizado: precio de hoy</p>
+                          )}
                           <p className="text-lg font-semibold tabular-nums">{(l.subtotalCents / 100).toFixed(2)}</p>
                         </div>
                       </div>
@@ -527,96 +689,110 @@ export function NewSalePage() {
                 <p className="text-3xl font-bold tabular-nums">{formatBs(totalCents / 100)}</p>
               </div>
             </div>
-            {canCredit && (
-              <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Forma de pago">
-                {[false, true].map((v) => (
-                  <Button
-                    key={String(v)}
-                    variant={credit === v ? 'default' : 'outline'}
-                    aria-pressed={credit === v}
-                    onClick={() => {
-                      setOnCredit(v);
-                      setPaid('');
-                      setError(null);
-                    }}
-                  >
-                    {v ? <HandCoins /> : <Wallet />} {v ? 'A crédito' : 'Efectivo'}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <Wallet className="size-4" /> {credit ? 'Paga ahora en efectivo (opcional)' : 'Recibido en efectivo'}
-              </label>
-              <Input
-                inputMode="decimal"
-                value={paid}
-                onChange={(e) => setPaid(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))}
-                placeholder="0.00"
-                className="h-12 text-right text-xl font-semibold tabular-nums"
+            {quoting ? (
+              <QuoteFields
+                form={quoteForm}
+                onChange={(patch) => setQuoteForm((f) => ({ ...f, ...patch }))}
+                totalCents={totalCents}
+                saving={saveQuote.isPending}
+                disabled={lines.length === 0}
+                onSave={charge}
               />
-              <div className={cn('grid grid-cols-4 gap-1.5', credit && 'hidden')}>
-                <Button size="sm" variant="outline" onClick={() => setPaid((totalCents / 100).toFixed(2))}>
-                  Exacto
-                </Button>
-                {[50, 100, 200].map((v) => (
-                  <Button key={v} size="sm" variant="outline" onClick={() => setPaid(String(v))}>
-                    {v}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            {credit && account && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between rounded-lg bg-violet-50 px-3 py-2.5 text-violet-800">
-                  <span className="text-sm font-medium">Queda a crédito</span>
-                  <span className="text-xl font-bold tabular-nums">{formatBs(creditCents / 100)}</span>
+            ) : (
+              <>
+                {canCredit && (
+                  <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Forma de pago">
+                    {[false, true].map((v) => (
+                      <Button
+                        key={String(v)}
+                        variant={credit === v ? 'default' : 'outline'}
+                        aria-pressed={credit === v}
+                        onClick={() => {
+                          setOnCredit(v);
+                          setPaid('');
+                          setError(null);
+                        }}
+                      >
+                        {v ? <HandCoins /> : <Wallet />} {v ? 'A crédito' : 'Efectivo'}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <Wallet className="size-4" /> {credit ? 'Paga ahora en efectivo (opcional)' : 'Recibido en efectivo'}
+                  </label>
+                  <Input
+                    inputMode="decimal"
+                    value={paid}
+                    onChange={(e) => setPaid(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))}
+                    placeholder="0.00"
+                    className="h-12 text-right text-xl font-semibold tabular-nums"
+                  />
+                  <div className={cn('grid grid-cols-4 gap-1.5', credit && 'hidden')}>
+                    <Button size="sm" variant="outline" onClick={() => setPaid((totalCents / 100).toFixed(2))}>
+                      Exacto
+                    </Button>
+                    {[50, 100, 200].map((v) => (
+                      <Button key={v} size="sm" variant="outline" onClick={() => setPaid(String(v))}>
+                        {v}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Debe {formatBs(account.balance)} · disponible {formatBs(account.available)} de {formatBs(account.customer.creditLimit)} · plazo{' '}
-                  {account.customer.creditDays} días
-                </p>
-                {creditBlock && (
-                  <div className="space-y-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-                    <p>
-                      {creditBlock} {user.role !== 'ADMIN' && 'Solo el Administrador puede autorizar esta venta.'}
+                {credit && account && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between rounded-lg bg-violet-50 px-3 py-2.5 text-violet-800">
+                      <span className="text-sm font-medium">Queda a crédito</span>
+                      <span className="text-xl font-bold tabular-nums">{formatBs(creditCents / 100)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Debe {formatBs(account.balance)} · disponible {formatBs(account.available)} de {formatBs(account.customer.creditLimit)} · plazo{' '}
+                      {account.customer.creditDays} días
                     </p>
-                    {user.role === 'ADMIN' && (
-                      <Input
-                        value={creditNote}
-                        onChange={(e) => setCreditNote(e.target.value)}
-                        placeholder="Nota para autorizarla"
-                        aria-label="Nota para autorizar el crédito"
-                        maxLength={250}
-                        className="bg-white text-foreground uppercase"
-                      />
+                    {creditBlock && (
+                      <div className="space-y-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                        <p>
+                          {creditBlock} {user.role !== 'ADMIN' && 'Solo el Administrador puede autorizar esta venta.'}
+                        </p>
+                        {user.role === 'ADMIN' && (
+                          <Input
+                            value={creditNote}
+                            onChange={(e) => setCreditNote(e.target.value)}
+                            placeholder="Nota para autorizarla"
+                            aria-label="Nota para autorizar el crédito"
+                            maxLength={250}
+                            className="bg-white text-foreground uppercase"
+                          />
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
-              </div>
+                <div
+                  className={cn(
+                    credit && changeCents <= 0 && 'hidden',
+                    'flex items-center justify-between rounded-lg px-3 py-2.5',
+                    paid && changeCents < 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800',
+                  )}
+                >
+                  <span className="text-sm font-medium">{paid && changeCents < 0 ? 'Falta' : 'Cambio'}</span>
+                  <span className="text-xl font-bold tabular-nums">{formatBs(Math.abs(paid ? changeCents : 0) / 100)}</span>
+                </div>
+                <Button size="lg" className="h-12 text-base" onClick={charge} disabled={mutation.isPending || lines.length === 0 || !!blocked}>
+                  {mutation.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+                  {credit ? 'Vender a crédito' : 'Cobrar'} {totalCents > 0 && formatBs(totalCents / 100)}
+                </Button>
+                <p className="text-center text-[11px] text-muted-foreground">Los precios no se pueden modificar</p>
+              </>
             )}
-            <div
-              className={cn(
-                credit && changeCents <= 0 && 'hidden',
-                'flex items-center justify-between rounded-lg px-3 py-2.5',
-                paid && changeCents < 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800',
-              )}
-            >
-              <span className="text-sm font-medium">{paid && changeCents < 0 ? 'Falta' : 'Cambio'}</span>
-              <span className="text-xl font-bold tabular-nums">{formatBs(Math.abs(paid ? changeCents : 0) / 100)}</span>
-            </div>
-            <Button size="lg" className="h-12 text-base" onClick={charge} disabled={mutation.isPending || lines.length === 0}>
-              {mutation.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-              {credit ? 'Vender a crédito' : 'Cobrar'} {totalCents > 0 && formatBs(totalCents / 100)}
-            </Button>
-            <p className="text-center text-[11px] text-muted-foreground">Los precios no se pueden modificar</p>
           </Card>
         </div>
       </div>
 
       {/* Venta registrada */}
-      <Dialog open={!!done} onOpenChange={(o) => !o && setDone(null)}>
+      <QuoteSavedDialog quote={savedQuote} onClose={startOver} />
+      <Dialog open={!!done} onOpenChange={(o) => !o && startOver()}>
         <DialogContent showCloseButton={false} className="max-w-sm text-center sm:max-w-sm">
           <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-success/15">
             <CheckCircle2 className="size-9 text-success" />
@@ -653,10 +829,7 @@ export function NewSalePage() {
             <Button
               size="lg"
               autoFocus
-              onClick={() => {
-                setDone(null);
-                setTimeout(() => searchRef.current?.focus(), 100);
-              }}
+              onClick={startOver}
             >
               Nueva venta
             </Button>

@@ -10,7 +10,7 @@ import {
 import { useCompany } from '@/hooks/use-company';
 import { ROLE_LABELS, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { NAV, isGroup, visibleNav, type NavGroupItem, type NavLinkItem } from './nav-config';
+import { NAV, isGroup, navPath, visibleNav, type NavGroupItem, type NavLinkItem } from './nav-config';
 
 const linkBase =
   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors';
@@ -27,12 +27,13 @@ function SidebarLink({
   onNavigate?: () => void;
 }) {
   const Icon = item.icon;
+  const current = navPath(useLocation().pathname) === item.to;
   return (
     <NavLink
       to={item.to}
       end
       onClick={onNavigate}
-      className={({ isActive }) => cn(linkBase, nested && 'py-1.5', isActive ? linkActive : linkIdle)}
+      className={cn(linkBase, nested && 'py-1.5', current ? linkActive : linkIdle)}
     >
       <Icon className={cn('shrink-0', nested ? 'size-4' : 'size-[18px]')} />
       <span className="truncate">{item.label}</span>
@@ -52,7 +53,7 @@ function SidebarGroup({
   onNavigate?: () => void;
 }) {
   const { pathname } = useLocation();
-  const containsActive = group.children.some((c) => c.to === pathname);
+  const containsActive = group.children.some((c) => c.to === navPath(pathname));
   const Icon = group.icon;
 
   return (
@@ -96,7 +97,7 @@ export function SidebarContent({
 
   // Grupo que contiene la página actual (en Inicio no hay ninguno → todo cerrado)
   const activeGroup =
-    NAV.find((e) => isGroup(e) && e.children.some((c) => c.to === pathname))?.label ?? null;
+    NAV.find((e) => isGroup(e) && e.children.some((c) => c.to === navPath(pathname)))?.label ?? null;
 
   // Acordeón: solo un grupo abierto a la vez
   const [openGroup, setOpenGroup] = useState<string | null>(activeGroup);

@@ -94,6 +94,24 @@ export function AuditDetails({ log, className }: { log: AuditLog; className?: st
     );
   }
 
+  if (['QUOTE_CREATED', 'QUOTE_CONVERTED', 'QUOTE_CANCELLED'].includes(log.action)) {
+    const parts = [
+      d.customer,
+      d.sale,
+      `Bs ${String(d.total)}`,
+      d.quoted && d.quoted !== d.total && `se cotizó Bs ${String(d.quoted)}`,
+      d.keptPrices === true && 'respetó los precios cotizados',
+      d.keptPrices === false && 'con precios de hoy',
+      d.validUntil && `válida hasta ${formatDay(String(d.validUntil))}`,
+      d.reason,
+    ].filter(Boolean);
+    lines.push(
+      <p key="quote" className="text-muted-foreground">
+        {parts.join(' · ')}
+      </p>,
+    );
+  }
+
   if (log.action === 'CUSTOMER_PAYMENT') {
     lines.push(
       <p key="payment" className="text-muted-foreground">

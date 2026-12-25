@@ -8,19 +8,22 @@ import { Input } from '@/components/ui/input';
 import { api, getErrorMessage } from '@/lib/api';
 import { useRefreshPurchases } from './use-refresh-purchases';
 
-/** Anular una compra o un pago: siempre con motivo */
+/** Anular una compra, un pago o una cotización: siempre con motivo */
 export function ReasonDialog({
   open,
   onClose,
   title,
   description,
   url,
+  onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description: string;
   url: string;
+  /** Qué recargar al terminar (sin enviar: las compras) */
+  onSaved?: () => Promise<unknown>;
 }) {
   const refresh = useRefreshPurchases();
   const [reason, setReason] = useState('');
@@ -33,7 +36,7 @@ export function ReasonDialog({
   const mutation = useMutation({
     mutationFn: async () => api.post(url, { reason: reason.trim() }),
     onSuccess: async () => {
-      await refresh();
+      await (onSaved ?? refresh)();
       onClose();
     },
     onError: (e) => setError(getErrorMessage(e, 'No se pudo anular')),

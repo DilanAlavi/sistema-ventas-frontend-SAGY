@@ -29,6 +29,7 @@ import { downloadFromApi } from '@/lib/download';
 import { formatDateTime, formatDay, formatTime, fullName, todayBolivia } from '@/lib/format';
 import { isManager } from '@/lib/permissions';
 import { formatBs } from '@/lib/pricing';
+import { quoteNumber } from '@/lib/quotes';
 import { cn } from '@/lib/utils';
 import type { Sale, SalesListResponse, SellingLocation } from '@/types';
 import { ReturnDialog, SaleReturnsList } from './return-components';
@@ -116,6 +117,7 @@ function SaleDetailDialog({
       await queryClient.invalidateQueries({ queryKey: ['sales'] });
       await queryClient.invalidateQueries({ queryKey: ['cash'] });
       await queryClient.invalidateQueries({ queryKey: ['receivables'] });
+      await queryClient.invalidateQueries({ queryKey: ['quotes'] });
       onClose();
       showSuccess({ title: 'Venta anulada', description: `${saleNumber(s.number)} · ${formatBs(s.total)}` });
     },
@@ -138,6 +140,7 @@ function SaleDetailDialog({
               </DialogTitle>
               <DialogDescription>
                 {formatDateTime(sale.createdAt)} · {sale.location.name} · vendió {fullName(sale.seller)}
+                {sale.quote && ` · de la cotización ${quoteNumber(sale.quote.number)}`}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-1 rounded-lg border p-3 text-sm sm:grid-cols-3">
